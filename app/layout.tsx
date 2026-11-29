@@ -4,8 +4,8 @@ import { Toaster } from 'sonner'
 import { AuthProvider } from '@/context/AuthContext'
 
 export const metadata: Metadata = {
-  title: 'Karsa Kasir · Point of Sale Modern',
-  description: 'Aplikasi Kasir Modern & Elegan untuk Karsa Perkakas & Toko',
+  title: 'Suparman Perkakas · Point of Sale Modern',
+  description: 'Aplikasi Kasir Modern & Elegan untuk Suparman Perkakas & Toko',
 }
 
 export default function RootLayout({

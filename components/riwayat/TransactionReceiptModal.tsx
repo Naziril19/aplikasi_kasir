@@ -94,14 +94,16 @@ export function TransactionReceiptModal({
 
             {/* A. Header Struk */}
             <div className="text-center space-y-1 border-b border-dashed border-stone-300 pb-3">
-              <h4 className="font-bold text-base tracking-wider text-stone-900 font-sans">
-                KARSA KASIR
+              <h4 className="font-bold text-base tracking-wider text-stone-900 font-sans uppercase">
+                SUPARMAN PERKAKAS
               </h4>
               <p className="text-[11px] text-stone-600 font-sans font-semibold">
-                Toko Perkakas &amp; Bangunan
+                Toko Perkakas &amp; Alat Bangunan
               </p>
-              <p className="text-[10px] text-stone-500">Jl. Raya Teknik Utama No. 42</p>
-              <p className="text-[10px] text-stone-500">Telp: (021) 555-8921</p>
+              <p className="text-[10px] text-stone-500 leading-tight">
+                Jl. Stroberi Raya Indah BMI No.17 A i.2, Bojongmalaka<br />
+                Kec. Baleendah, Kab. Bandung, Jawa Barat 40375
+              </p>
               <div className="pt-1.5 text-[11px] font-bold text-stone-800 tracking-widest font-sans uppercase">
                 STRUK PEMBAYARAN
               </div>
@@ -127,10 +129,12 @@ export function TransactionReceiptModal({
                   {transaction.nama_pelanggan || 'Pelanggan Umum'}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span>Tipe Layanan:</span>
-                <span>{transaction.tipe_layanan || 'Makan di Tempat'}</span>
-              </div>
+              {transaction.catatan && (
+                <div className="flex justify-between">
+                  <span>Catatan:</span>
+                  <span className="font-medium text-stone-800">{transaction.catatan}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span>Metode:</span>
                 <span className="font-medium text-stone-800">{transaction.metode_pembayaran}</span>

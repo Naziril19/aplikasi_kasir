@@ -16,7 +16,7 @@ interface HeaderProps {
 export function Header({
   onOpenAddProduct,
   title = 'Kasir',
-  breadcrumb = 'Karsa Kasir / Kasir',
+  breadcrumb = 'Suparman Perkakas / Kasir',
   showAddButton = true,
   onToggleMobileSidebar,
   className,
@@ -56,7 +56,10 @@ export function Header({
 
       {/* Right: Date & Add Product Button */}
       <div className="flex items-center gap-3 sm:gap-5 shrink-0">
-        <span className="text-xs sm:text-sm font-normal text-stone-500 hidden md:inline-block">
+        <span
+          suppressHydrationWarning
+          className="text-xs sm:text-sm font-normal text-stone-500 hidden md:inline-block"
+        >
           {todayFormatted}
         </span>
 

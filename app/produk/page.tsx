@@ -187,7 +187,7 @@ export default function ProductManagementPage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         {/* Header */}
         <Header
-          breadcrumb="Karsa Kasir / Produk"
+          breadcrumb="Suparman Perkakas / Produk"
           title="Manajemen Produk"
           showAddButton={false}
           onToggleMobileSidebar={() => setIsMobileSidebarOpen(true)}

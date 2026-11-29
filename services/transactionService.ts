@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { sanitizeText, validateInputSecurity } from '@/lib/security'
 import {
   ProsesTransaksiPayload,
   TransactionResult,
@@ -13,6 +14,14 @@ export async function prosesTransaksi(
 ): Promise<TransactionResult> {
   const supabase = createClient()
 
+  // Validasi & Sanitasi Keamanan Input Transaksi
+  if (payload.catatan) {
+    if (!validateInputSecurity(payload.catatan).isSafe) {
+      throw new Error('Catatan transaksi mengandung karakter atau pola serangan yang tidak diizinkan!')
+    }
+    payload.catatan = sanitizeText(payload.catatan, 250)
+  }
+
   try {
     // 1. Panggil stored procedure PostgreSQL RPC proses_transaksi_kasir
     const { data, error } = await supabase.rpc('proses_transaksi_kasir', {
@@ -20,30 +29,23 @@ export async function prosesTransaksi(
     })
 
     if (error) {
-      // Jika RPC belum ada di database atau gagal signature, gunakan fallback transaksi manual Supabase
-      if (
-        error.code === 'PGRST202' ||
-        error.message.includes('function') ||
-        error.code === '42883'
-      ) {
-        return await manualProsesTransaksi(payload)
-      }
-      throw new Error(error.message)
+      // Jika RPC belum ada di database, signature tidak cocok, atau error function, gunakan fallback transaksi manual Supabase
+      console.warn('RPC proses_transaksi_kasir tidak tersedia / gagal, menggunakan manualProsesTransaksi:', error)
+      return await manualProsesTransaksi(payload)
     }
 
-    return {
-      success: true,
-      id_transaksi: data.id_transaksi,
-      no_struk: data.no_struk,
+    if (data && data.id_transaksi) {
+      return {
+        success: true,
+        id_transaksi: data.id_transaksi,
+        no_struk: data.no_struk || payload.no_struk,
+      }
     }
+
+    return await manualProsesTransaksi(payload)
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err)
-    return {
-      success: false,
-      id_transaksi: payload.id_transaksi,
-      no_struk: payload.no_struk,
-      error: errorMsg,
-    }
+    console.warn('Exception in prosesTransaksi RPC, beralih ke manualProsesTransaksi:', err)
+    return await manualProsesTransaksi(payload)
   }
 }
 
@@ -55,12 +57,21 @@ async function manualProsesTransaksi(
 ): Promise<TransactionResult> {
   const supabase = createClient()
 
+  // Validasi & Sanitasi Keamanan Input Transaksi
+  if (payload.catatan) {
+    if (!validateInputSecurity(payload.catatan).isSafe) {
+      throw new Error('Catatan transaksi mengandung karakter atau pola serangan yang tidak diizinkan!')
+    }
+    payload.catatan = sanitizeText(payload.catatan, 250)
+  }
+
   // 1. Insert tabel transaksi
   const { error: trxError } = await supabase.from('transaksi').insert([
     {
       id_transaksi: payload.id_transaksi,
       no_struk: payload.no_struk,
       id_pelanggan: payload.id_pelanggan || null,
+      tanggal: payload.tanggal || new Date().toISOString(),
       subtotal: payload.subtotal,
       diskon: payload.diskon,
       ppn: payload.ppn,
@@ -82,22 +93,26 @@ async function manualProsesTransaksi(
         no_struk: payload.no_struk,
       }
     }
-    throw new Error(trxError.message)
+    console.error('Gagal insert transaksi:', trxError)
+    throw new Error(`Gagal menyimpan transaksi: ${trxError.message}`)
   }
 
   // 2. Insert detail transaksi (id_detail max 10 char: 'DTX-' + 6 digit)
-  const itemsToInsert = payload.items.map((item, index) => ({
-    id_detail: `DTX-${String((Date.now() % 10000) * 100 + index).padStart(6, '0')}`,
+  // Catatan: detail_transaksi di Supabase hanya memiliki kolom:
+  // id_detail, id_transaksi, id_produk, jumlah, harga_satuan, subtotal
+  const itemsToInsert = payload.items.map((item) => ({
+    id_detail: `DTX-${String(Math.floor(100000 + Math.random() * 900000))}`,
     id_transaksi: payload.id_transaksi,
     id_produk: item.id_produk,
-    nama_produk_snapshot: item.nama_produk,
     jumlah: item.jumlah,
     harga_satuan: item.harga_satuan,
-    harga_modal_satuan: item.harga_modal_satuan ?? null,
     subtotal: item.subtotal,
   }))
 
-  await supabase.from('detail_transaksi').insert(itemsToInsert)
+  const { error: dtxError } = await supabase.from('detail_transaksi').insert(itemsToInsert)
+  if (dtxError) {
+    console.error('Gagal insert detail_transaksi:', dtxError)
+  }
 
   // 3. Decrement stok di tabel produk
   for (const item of payload.items) {
@@ -179,9 +194,8 @@ export async function getRiwayatTransaksi(
           id_produk,
           jumlah,
           harga_satuan,
-          harga_modal_satuan,
           subtotal,
-          produk:id_produk (id_produk, nama_produk, satuan, foto_produk)
+          produk:id_produk (id_produk, nama_produk, satuan, foto_produk, harga_modal)
         )
       `
       )
@@ -221,11 +235,13 @@ export async function getRiwayatTransaksi(
         id_produk: string
         nama_produk: string
         satuan: string
+        harga_modal?: number | null
         foto_produk?: string | null
       } | {
         id_produk: string
         nama_produk: string
         satuan: string
+        harga_modal?: number | null
         foto_produk?: string | null
       }[] | null
     }
@@ -266,19 +282,10 @@ export async function getRiwayatTransaksi(
       const custObj = Array.isArray(row.pelanggan) ? row.pelanggan[0] : row.pelanggan
       const namaPelanggan =
         custObj?.nama_pelanggan ||
-        (row.catatan && !['Makan di Tempat', 'Bawa Pulang'].includes(row.catatan)
-          ? row.catatan
-          : 'Pelanggan Umum')
+        (row.catatan ? row.catatan : 'Pelanggan Umum')
 
       // Normalisasi tipe layanan
-      let tipeLayanan = row.tipe_layanan || 'Makan di Tempat'
-      if (!row.tipe_layanan && row.catatan) {
-        if (row.catatan.includes('Bawa Pulang')) {
-          tipeLayanan = 'Bawa Pulang'
-        } else if (row.catatan.includes('Makan di Tempat')) {
-          tipeLayanan = 'Makan di Tempat'
-        }
-      }
+      const tipeLayanan = row.tipe_layanan || 'Langsung'
 
       // Normalisasi status transaksi ('Batal' -> 'Dibatalkan')
       const statusNormal =
@@ -287,6 +294,11 @@ export async function getRiwayatTransaksi(
       // Normalisasi detail transaksi
       const items: DetailTransaksi[] = (row.detail_transaksi || []).map((d) => {
         const prodObj = Array.isArray(d.produk) ? d.produk[0] : d.produk
+        const hargaModal =
+          prodObj?.harga_modal !== undefined && prodObj?.harga_modal !== null
+            ? Number(prodObj.harga_modal)
+            : null
+
         return {
           id_detail: d.id_detail,
           id_transaksi: d.id_transaksi,
@@ -294,7 +306,7 @@ export async function getRiwayatTransaksi(
           nama_produk_snapshot: d.nama_produk_snapshot || prodObj?.nama_produk || 'Produk Perkakas',
           jumlah: Number(d.jumlah) || 1,
           harga_satuan: Number(d.harga_satuan) || 0,
-          harga_modal_satuan: d.harga_modal_satuan !== undefined && d.harga_modal_satuan !== null ? Number(d.harga_modal_satuan) : null,
+          harga_modal_satuan: hargaModal,
           subtotal: Number(d.subtotal) || 0,
           created_at: d.created_at,
           produk: prodObj
@@ -304,7 +316,7 @@ export async function getRiwayatTransaksi(
                 nama_produk: prodObj.nama_produk,
                 id_kategori: '',
                 satuan: prodObj.satuan || 'Pcs',
-                harga_modal: 0,
+                harga_modal: hargaModal || 0,
                 harga_jual: Number(d.harga_satuan) || 0,
                 margin_rp: 0,
                 margin_persen: 0,
@@ -376,55 +388,22 @@ export async function getRiwayatTransaksi(
 }
 
 /**
- * Batalkan transaksi secara aman & atomik dengan pemulihan stok barang
+ * Hapus transaksi secara aman & atomik dengan pemulihan stok barang jika transaksi berstatus Selesai
  */
-export async function batalkanTransaksi(
+export async function hapusTransaksi(
   id_transaksi: string,
   alasan?: string
 ): Promise<{ success: boolean; error?: string }> {
   const supabase = createClient()
 
+  // Validasi & Sanitasi Keamanan Alasan Penghapusan
+  const cleanAlasan = alasan ? sanitizeText(alasan, 250) : undefined
+  if (alasan && !validateInputSecurity(alasan).isSafe) {
+    throw new Error('Alasan penghapusan transaksi mengandung karakter atau pola serangan yang tidak diizinkan!')
+  }
+
   try {
-    // 1. Coba panggil RPC batalkan_transaksi (PostgreSQL Stored Procedure)
-    let rpcError: unknown = null
-    try {
-      const { error } = await supabase.rpc('batalkan_transaksi', {
-        p_id_transaksi: id_transaksi,
-        p_alasan: alasan || null,
-      })
-      if (!error) {
-        return { success: true }
-      }
-      rpcError = error
-    } catch (e) {
-      rpcError = e
-    }
-
-    // Jika signature hanya menerima 1 parameter (p_id_transaksi)
-    const errorMsg = rpcError instanceof Error ? rpcError.message : String(rpcError || '')
-    if (
-      errorMsg.includes('parameter') ||
-      errorMsg.includes('argument') ||
-      (rpcError && typeof rpcError === 'object' && 'code' in rpcError && rpcError.code === '42883')
-    ) {
-      const { error: rpc1Err } = await supabase.rpc('batalkan_transaksi', {
-        p_id_transaksi: id_transaksi,
-      })
-      if (!rpc1Err) {
-        // Update alasan & status secara terpisah
-        await supabase
-          .from('transaksi')
-          .update({
-            status_transaksi: 'Dibatalkan',
-            alasan_pembatalan: alasan || null,
-            dibatalkan_pada: new Date().toISOString(),
-          })
-          .eq('id_transaksi', id_transaksi)
-        return { success: true }
-      }
-    }
-
-    // 2. Fallback Transaksi Atomik Manual jika RPC belum ter-deploy di Supabase
+    // 1. Ambil data transaksi yang akan dihapus
     const { data: trx, error: fetchErr } = await supabase
       .from('transaksi')
       .select('id_transaksi, no_struk, status_transaksi')
@@ -435,71 +414,67 @@ export async function batalkanTransaksi(
       return { success: false, error: 'Transaksi tidak ditemukan.' }
     }
 
-    if (trx.status_transaksi === 'Dibatalkan' || trx.status_transaksi === 'Batal') {
-      return { success: false, error: 'Transaksi ini sudah dibatalkan sebelumnya.' }
-    }
+    // 2. Jika transaksi berstatus Selesai, pulihkan stok barang
+    if (trx.status_transaksi === 'Selesai') {
+      const { data: details } = await supabase
+        .from('detail_transaksi')
+        .select('id_produk, jumlah')
+        .eq('id_transaksi', id_transaksi)
 
-    // Ambil item dari detail_transaksi
-    const { data: details } = await supabase
-      .from('detail_transaksi')
-      .select('id_produk, jumlah')
-      .eq('id_transaksi', id_transaksi)
-
-    if (details && details.length > 0) {
-      for (const item of details) {
-        // Ambil stok produk sekarang
-        const { data: prod } = await supabase
-          .from('produk')
-          .select('stok')
-          .eq('id_produk', item.id_produk)
-          .single()
-
-        if (prod) {
-          const currentStock = Number(prod.stok) || 0
-          const restoredStock = currentStock + Number(item.jumlah)
-
-          // Pulihkan stok
-          await supabase
+      if (details && details.length > 0) {
+        for (const item of details) {
+          const { data: prod } = await supabase
             .from('produk')
-            .update({ stok: restoredStock })
+            .select('stok')
             .eq('id_produk', item.id_produk)
+            .single()
 
-          // Catat riwayat stok pembatalan
-          await supabase.from('riwayat_stok').insert([
-            {
-              id_produk: item.id_produk,
-              perubahan_stok: Number(item.jumlah),
-              stok_sebelum: currentStock,
-              stok_sesudah: restoredStock,
-              tipe_perubahan: 'Pembatalan',
-              referensi: trx.no_struk,
-              keterangan: `Pembatalan Transaksi No. Struk ${trx.no_struk}${
-                alasan ? ` - Alasan: ${alasan}` : ''
-              }`,
-            },
-          ])
+          if (prod) {
+            const currentStock = Number(prod.stok) || 0
+            const restoredStock = currentStock + Number(item.jumlah)
+
+            await supabase
+              .from('produk')
+              .update({ stok: restoredStock })
+              .eq('id_produk', item.id_produk)
+
+            // Catat riwayat stok penghapusan
+            await supabase.from('riwayat_stok').insert([
+              {
+                id_produk: item.id_produk,
+                perubahan_stok: Number(item.jumlah),
+                stok_sebelum: currentStock,
+                stok_sesudah: restoredStock,
+                tipe_perubahan: 'Penghapusan Transaksi',
+                referensi: trx.no_struk,
+                keterangan: `Penghapusan Transaksi No. Struk ${trx.no_struk}${
+                  cleanAlasan ? ` - Alasan: ${cleanAlasan}` : ''
+                }`,
+              },
+            ])
+          }
         }
       }
     }
 
-    // Update status transaksi menjadi Dibatalkan
-    const { error: updateErr } = await supabase
-      .from('transaksi')
-      .update({
-        status_transaksi: 'Dibatalkan',
-        alasan_pembatalan: alasan || null,
-        dibatalkan_pada: new Date().toISOString(),
-      })
+    // 3. Hapus data dari detail_transaksi terlebih dahulu
+    const { error: delDetailsErr } = await supabase
+      .from('detail_transaksi')
+      .delete()
       .eq('id_transaksi', id_transaksi)
 
-    if (updateErr) {
-      // Jika kolom alasan_pembatalan belum ada di Supabase, update status saja
-      await supabase
-        .from('transaksi')
-        .update({
-          status_transaksi: 'Batal',
-        })
-        .eq('id_transaksi', id_transaksi)
+    if (delDetailsErr) {
+      console.warn('Gagal menghapus detail_transaksi:', delDetailsErr)
+    }
+
+    // 4. Hapus data dari transaksi
+    const { error: delTrxErr } = await supabase
+      .from('transaksi')
+      .delete()
+      .eq('id_transaksi', id_transaksi)
+
+    if (delTrxErr) {
+      return { success: false, error: `Gagal menghapus data transaksi: ${delTrxErr.message}` }
     }
 
     return { success: true }
@@ -507,6 +482,16 @@ export async function batalkanTransaksi(
     const msg = err instanceof Error ? err.message : String(err)
     return { success: false, error: msg }
   }
+}
+
+/**
+ * Batalkan transaksi (alias kompatibilitas mengarah ke hapusTransaksi)
+ */
+export async function batalkanTransaksi(
+  id_transaksi: string,
+  alasan?: string
+): Promise<{ success: boolean; error?: string }> {
+  return hapusTransaksi(id_transaksi, alasan)
 }
 
 export async function getTodayStats(): Promise<TodayStats> {

@@ -129,17 +129,14 @@ export async function getSalesReport(
         uang_diterima,
         uang_kembalian,
         catatan,
-        tipe_layanan,
         created_at,
         pelanggan:id_pelanggan (id_pelanggan, nama_pelanggan),
         detail_transaksi (
           id_detail,
           id_transaksi,
           id_produk,
-          nama_produk_snapshot,
           jumlah,
           harga_satuan,
-          harga_modal_satuan,
           subtotal,
           produk:id_produk (
             id_produk,
@@ -170,10 +167,8 @@ export async function getSalesReport(
       id_detail: string
       id_transaksi: string
       id_produk: string
-      nama_produk_snapshot?: string
       jumlah: number
       harga_satuan: number
-      harga_modal_satuan?: number | null
       subtotal: number
       produk?: {
         id_produk: string
@@ -206,7 +201,6 @@ export async function getSalesReport(
       uang_diterima: number
       uang_kembalian: number
       catatan?: string | null
-      tipe_layanan?: string | null
       created_at?: string
       pelanggan?: { id_pelanggan: string; nama_pelanggan: string } | { id_pelanggan: string; nama_pelanggan: string }[] | null
       detail_transaksi?: RawDetailItem[]
@@ -253,7 +247,12 @@ export async function getSalesReport(
 
       const finalTotal = Number(trx.total_harga) || 0
       totalPendapatan += finalTotal
-      validTransactions.push(trx as Transaksi)
+
+      // Normalisasi transaksi valid
+      validTransactions.push({
+        ...trx,
+        tipe_layanan: 'Langsung',
+      } as unknown as Transaksi)
 
       // Metode pembayaran
       const m = (trx.metode_pembayaran || 'Tunai') as MetodePembayaran
@@ -289,7 +288,7 @@ export async function getSalesReport(
           : null
 
         const prodId = d.id_produk || prod?.id_produk || 'UNKNOWN'
-        const prodName = d.nama_produk_snapshot || prod?.nama_produk || 'Produk Perkakas'
+        const prodName = prod?.nama_produk || 'Produk Perkakas'
         const catName = cat?.nama_kategori || 'Perkakas'
         const photo = prod?.foto_produk || null
 
@@ -307,18 +306,7 @@ export async function getSalesReport(
         productSalesMap.set(prodId, existingProd)
 
         // Perhitungan Estimasi Laba Kotor (HPP)
-        // Utamakan harga_modal_satuan historis dari tabel detail_transaksi
-        const historicalModal =
-          d.harga_modal_satuan !== undefined && d.harga_modal_satuan !== null
-            ? Number(d.harga_modal_satuan)
-            : null
-
-        if (historicalModal !== null) {
-          hasAnyHpp = true
-          totalGrossRevenue += subtotal
-          totalHpp += historicalModal * qty
-        } else if (prod?.harga_modal !== undefined && prod?.harga_modal !== null) {
-          // Fallback ke modal produk saat ini jika historical belum ada
+        if (prod?.harga_modal !== undefined && prod?.harga_modal !== null) {
           totalGrossRevenue += subtotal
           totalHpp += Number(prod.harga_modal) * qty
           hasAnyHpp = true
@@ -561,7 +549,7 @@ export function exportSalesReportToCSV(
     'No. Struk',
     'Tanggal & Waktu',
     'Nama Pelanggan',
-    'Tipe Layanan',
+    'Catatan / Keterangan',
     'Metode Pembayaran',
     'Subtotal',
     'Diskon',
@@ -574,7 +562,7 @@ export function exportSalesReportToCSV(
     `"${t.no_struk}"`,
     `"${new Date(t.tanggal).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}"`,
     `"${t.nama_pelanggan || 'Pelanggan Umum'}"`,
-    `"${t.tipe_layanan || 'Makan di Tempat'}"`,
+    `"${t.catatan || '-'}"`,
     `"${t.metode_pembayaran || 'Tunai'}"`,
     t.subtotal || 0,
     t.diskon || 0,
@@ -593,7 +581,7 @@ export function exportSalesReportToCSV(
   const timestamp = new Date().toISOString().slice(0, 10)
   link.setAttribute(
     'download',
-    `Laporan_Penjualan_KarsaKasir_${periodLabel.replace(/\s+/g, '_')}_${timestamp}.csv`
+    `Laporan_Penjualan_SuparmanPerkakas_${periodLabel.replace(/\s+/g, '_')}_${timestamp}.csv`
   )
   document.body.appendChild(link)
   link.click()

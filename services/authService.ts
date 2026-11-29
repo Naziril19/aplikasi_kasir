@@ -56,6 +56,7 @@ export interface SendOtpResult {
   message: string
   isDemo?: boolean
   demoOtp?: string
+  rateLimitHit?: boolean
   error?: string
 }
 
@@ -89,8 +90,8 @@ export async function sendOtp(
     if (!res.ok || !data.success) {
       return {
         success: false,
-        message: data.message || 'Gagal mengirim kode verifikasi.',
-        error: data.error || 'Server error',
+        message: data.message || data.error || 'Gagal mengirim kode verifikasi.',
+        error: data.error || data.message || 'Server error',
       }
     }
 
@@ -99,6 +100,7 @@ export async function sendOtp(
       message: data.message,
       isDemo: data.isDemo,
       demoOtp: data.demoOtp,
+      rateLimitHit: data.rateLimitHit,
     }
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
@@ -129,7 +131,7 @@ export async function verifyOtp(
     if (!res.ok || !data.success) {
       return {
         success: false,
-        error: data.error || 'Kode verifikasi salah atau sudah kedaluwarsa.',
+        error: data.error || data.message || 'Kode verifikasi salah atau sudah kedaluwarsa.',
       }
     }
 
