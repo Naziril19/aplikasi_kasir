@@ -17,7 +17,7 @@ import {
   TodayStats,
 } from '@/types/pos'
 import { getKategori } from '@/services/categoryService'
-import { getProduk } from '@/services/productService'
+import { getProduk, getProdukByBarcode } from '@/services/productService'
 import { prosesTransaksi, getTodayStats } from '@/services/transactionService'
 import { formatRupiah } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -41,7 +41,6 @@ export default function CashierPage() {
   // Transaction state
   const [cart, setCart] = useState<CartItem[]>([])
   const [customerNameOrTable, setCustomerNameOrTable] = useState('')
-  const [serviceType, setServiceType] = useState<'Makan di Tempat' | 'Bawa Pulang'>('Makan di Tempat')
   const [discountType, setDiscountType] = useState<'fixed' | 'percentage'>('fixed')
   const [discountValue, setDiscountValue] = useState<number>(0)
   const [taxEnabled, setTaxEnabled] = useState<boolean>(true)
@@ -137,6 +136,112 @@ export default function CashierPage() {
     toast.success(`${item.nama_produk} dimasukkan ke keranjang`, {
       duration: 1500,
     })
+  }
+
+  // Handle Scan Barcode via USB HID Barcode Scanner
+  const handleScanBarcode = async (barcode: string): Promise<boolean> => {
+    try {
+      const cleanBarcode = barcode.trim()
+      if (!cleanBarcode) return false
+
+      // 1. Cari produk di database Supabase secara real-time
+      const fetchedProduct = await getProdukByBarcode(cleanBarcode)
+
+      // Fallback: Jika offline atau belum sinkron, cari di local produk state
+      const targetProduct =
+        fetchedProduct ||
+        produk.find(
+          (p) =>
+            p.barcode === cleanBarcode ||
+            p.id_produk.toLowerCase() === cleanBarcode.toLowerCase()
+        )
+
+      if (!targetProduct) {
+        toast.error(`Barcode "${cleanBarcode}" tidak ditemukan!`, {
+          description: 'Pastikan barcode sudah terdaftar di sistem atau cari produk secara manual.',
+          action: {
+            label: 'Daftar Baru',
+            onClick: () => setIsAddModalOpen(true),
+          },
+          duration: 4000,
+        })
+        return false
+      }
+
+      // 2. Validasi status produk
+      if (targetProduct.status === 'Nonaktif') {
+        toast.error(`Barang "${targetProduct.nama_produk}" berstatus Nonaktif dan tidak dapat dijual!`)
+        return false
+      }
+
+      // 3. Validasi stok habis
+      if (targetProduct.stok <= 0) {
+        toast.error(`Stok produk "${targetProduct.nama_produk}" habis!`, {
+          description: 'Produk tidak dapat ditambahkan ke keranjang karena stok 0 unit.',
+          duration: 3500,
+        })
+        return false
+      }
+
+      // 4. Validasi stok mencukupi terhadap keranjang
+      const existingInCart = cart.find(
+        (ci) => ci.produk.id_produk === targetProduct.id_produk
+      )
+      const currentQty = existingInCart ? existingInCart.jumlah : 0
+
+      if (currentQty >= targetProduct.stok) {
+        toast.warning(
+          `Stok produk tidak mencukupi! Hanya tersedia ${targetProduct.stok} ${targetProduct.satuan}.`,
+          {
+            description: `Saat ini keranjang sudah memiliki ${currentQty} ${targetProduct.satuan}.`,
+            duration: 3500,
+          }
+        )
+        return false
+      }
+
+      // 5. Tambahkan produk ke keranjang secara otomatis
+      setCart((prevCart) => {
+        const existing = prevCart.find(
+          (ci) => ci.produk.id_produk === targetProduct.id_produk
+        )
+        if (existing) {
+          return prevCart.map((ci) =>
+            ci.produk.id_produk === targetProduct.id_produk
+              ? {
+                  ...ci,
+                  jumlah: ci.jumlah + 1,
+                  subtotal: (ci.jumlah + 1) * ci.produk.harga_jual,
+                }
+              : ci
+          )
+        } else {
+          return [
+            ...prevCart,
+            {
+              produk: targetProduct,
+              jumlah: 1,
+              subtotal: targetProduct.harga_jual,
+            },
+          ]
+        }
+      })
+
+      const newQty = currentQty + 1
+      toast.success(
+        `"${targetProduct.nama_produk}" berhasil dipindai (${newQty}x)`,
+        {
+          description: `Barcode: ${targetProduct.barcode || '-'} · Subtotal: ${formatRupiah(newQty * targetProduct.harga_jual)}`,
+          duration: 2500,
+        }
+      )
+
+      return true
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      toast.error(`Gagal memindai barcode: ${msg}`)
+      return false
+    }
   }
 
   // Update Item Quantity in Cart
@@ -240,7 +345,7 @@ export default function CashierPage() {
     const yymmdd = now.toISOString().slice(2, 10).replace(/-/g, '')
     const rand4 = Math.floor(1000 + Math.random() * 9000)
     const idTransaksi = `TRX-${String(Date.now() % 1000000).padStart(6, '0')}`
-    const noStruk = `KRS-${yymmdd}-${rand4}`
+    const noStruk = `SPP-${yymmdd}-${rand4}`
 
     const payload: ProsesTransaksiPayload = {
       id_transaksi: idTransaksi,
@@ -379,7 +484,7 @@ export default function CashierPage() {
           </div>
         )}
 
-        {/* Product Catalog */}
+        {/* Product Catalog with Barcode Scanner & Search */}
         <ProductCatalog
           produk={produk}
           kategori={kategori}
@@ -388,6 +493,7 @@ export default function CashierPage() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onAddToCart={handleAddToCart}
+          onScanBarcode={handleScanBarcode}
         />
 
         {/* Floating Mobile Cart Bar (Hanya tampil di mobile/tablet < xl ketika keranjang ada isinya) */}
@@ -427,8 +533,6 @@ export default function CashierPage() {
         onClearCart={handleClearCart}
         customerNameOrTable={customerNameOrTable}
         onCustomerNameChange={setCustomerNameOrTable}
-        serviceType={serviceType}
-        onServiceTypeChange={setServiceType}
         discountType={discountType}
         onDiscountTypeChange={setDiscountType}
         discountValue={discountValue}

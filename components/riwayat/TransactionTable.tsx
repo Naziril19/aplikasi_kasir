@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import {
   FileText,
-  RotateCcw,
+  Trash2,
   ChevronLeft,
   ChevronRight,
   Receipt,
@@ -15,7 +15,8 @@ import { formatRupiah } from '@/lib/utils'
 interface TransactionTableProps {
   transactions: Transaksi[]
   onOpenReceipt: (trx: Transaksi) => void
-  onOpenCancel: (trx: Transaksi) => void
+  onOpenCancel?: (trx: Transaksi) => void
+  onOpenDelete?: (trx: Transaksi) => void
   isLoading?: boolean
 }
 
@@ -25,6 +26,7 @@ export function TransactionTable({
   transactions,
   onOpenReceipt,
   onOpenCancel,
+  onOpenDelete,
   isLoading = false,
 }: TransactionTableProps) {
   const [currentPage, setCurrentPage] = useState(1)
@@ -138,14 +140,16 @@ export function TransactionTable({
                     {formatDateTime(trx.tanggal)}
                   </td>
 
-                  {/* 3. Pelanggan & Tipe Layanan */}
+                  {/* 3. Pelanggan & Catatan */}
                   <td className="py-3.5 px-4">
                     <div className="font-semibold text-stone-900">
                       {trx.nama_pelanggan || 'Pelanggan Umum'}
                     </div>
-                    <div className="text-[11px] text-stone-500 font-normal mt-0.5">
-                      {trx.tipe_layanan || 'Makan di Tempat'}
-                    </div>
+                    {trx.catatan && (
+                      <div className="text-[11px] text-stone-500 font-normal mt-0.5 truncate max-w-[180px]">
+                        {trx.catatan}
+                      </div>
+                    )}
                   </td>
 
                   {/* 4. Ringkasan Item dengan Popover Tooltip */}
@@ -224,23 +228,16 @@ export function TransactionTable({
                         <span>Struk</span>
                       </button>
 
-                      {/* Tombol Batalkan */}
-                      {!isCancelled ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenCancel(trx)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                          title="Batalkan Transaksi"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Batalkan</span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs text-stone-300 font-normal cursor-not-allowed">
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Batalkan</span>
-                        </span>
-                      )}
+                      {/* Tombol Hapus */}
+                      <button
+                        type="button"
+                        onClick={() => (onOpenDelete ? onOpenDelete(trx) : onOpenCancel?.(trx))}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                        title="Hapus Transaksi"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus</span>
+                      </button>
                     </div>
                   </td>
                 </tr>

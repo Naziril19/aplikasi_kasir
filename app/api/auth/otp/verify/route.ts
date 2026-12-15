@@ -4,15 +4,59 @@ import { cookies } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { normalizeIndonesianPhone } from '@/services/authService'
 import { checkAndConsumeOtp } from '@/lib/otpStore'
+import {
+  validateInputSecurity,
+  sanitizeOtpToken,
+  sanitizeEmail,
+  sanitizePhone,
+  verifyCsrfOrigin,
+} from '@/lib/security'
 
 export async function POST(request: Request) {
   try {
+    // 1. Validasi CSRF Origin untuk melindungi dari Cross-Site Request Forgery
+    if (!verifyCsrfOrigin(request)) {
+      return NextResponse.json(
+        { success: false, error: 'Akses ditolak: Permintaan tidak sah (CSRF origin mismatch).', message: 'Akses ditolak.' },
+        { status: 403 }
+      )
+    }
+
     const body = await request.json()
     const { type, target, token } = body
 
     if (!type || !target || !token) {
       return NextResponse.json(
-        { success: false, error: 'Target dan kode verifikasi 6 digit wajib diisi.' },
+        { success: false, error: 'Target dan kode verifikasi wajib diisi.', message: 'Target dan kode verifikasi wajib diisi.' },
+        { status: 400 }
+      )
+    }
+
+    // 2. Deteksi SQL Injection & Serangan Siber pada input
+    const targetCheck = validateInputSecurity(String(target))
+    const tokenCheck = validateInputSecurity(String(token))
+
+    if (!targetCheck.isSafe || !tokenCheck.isSafe) {
+      console.warn(`[SECURITY BLOCKED] Serangan terdeteksi pada proses verifikasi: target=${target}`)
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Permintaan ditolak: Terdeteksi karakter atau pola serangan siber.',
+          message: 'Permintaan tidak valid.',
+        },
+        { status: 400 }
+      )
+    }
+
+    // 3. Sanitasi & Validasi Ketat Kode OTP (Harus 6 digit angka numerik)
+    const cleanToken = sanitizeOtpToken(String(token))
+    if (!/^\d{6}$/.test(cleanToken)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Format kode verifikasi tidak valid! Kode harus berupa 6 digit angka numerik.',
+          message: 'Kode harus berupa 6 digit angka.',
+        },
         { status: 400 }
       )
     }
@@ -34,29 +78,42 @@ export async function POST(request: Request) {
       },
     })
 
-    // 1. Verifikasi OTP Email
+    // 4. Verifikasi OTP Email
     if (type === 'email') {
-      const email = target.trim().toLowerCase()
+      const email = sanitizeEmail(target)
 
-      // Coba verifikasi standar Supabase OTP
-      const { data, error } = await supabase.auth.verifyOtp({
-        email,
-        token: token.trim(),
-        type: 'email',
-      })
-
-      if (!error && data.session) {
-        return NextResponse.json({
-          success: true,
-          message: 'Verifikasi email berhasil.',
-          user: data.user,
+      // Coba verifikasi standar Supabase OTP terlebih dahulu
+      try {
+        const { data, error } = await supabase.auth.verifyOtp({
+          email,
+          token: cleanToken,
+          type: 'email',
         })
+
+        if (!error && data.session) {
+          return NextResponse.json({
+            success: true,
+            message: 'Verifikasi email berhasil.',
+            user: data.user,
+          })
+        }
+      } catch {
+        // Fallback to internal verification
       }
 
-      // Fallback jika menggunakan OTP simulasi
-      if (checkAndConsumeOtp(email, token)) {
+      // Verifikasi via sistem internal (dengan Anti Brute-Force & Attempt Limiter)
+      const otpValidation = checkAndConsumeOtp(email, cleanToken)
+
+      if (otpValidation.isLocked) {
+        return NextResponse.json(
+          { success: false, error: otpValidation.error, message: otpValidation.error },
+          { status: 423 } // 423 Locked
+        )
+      }
+
+      if (otpValidation.valid) {
         const admin = createAdminClient()
-        // Buat atau dapatkan user
+        // Pastikan akun user terdaftar di Supabase Auth
         await admin.auth.admin.createUser({
           email,
           email_confirm: true,
@@ -68,10 +125,12 @@ export async function POST(request: Request) {
           email,
         })
 
-        if (linkRes.data?.properties?.hashed_token) {
+        const internalOtp = linkRes.data?.properties?.email_otp
+        if (internalOtp) {
           const verifySession = await supabase.auth.verifyOtp({
-            token_hash: linkRes.data.properties.hashed_token,
-            type: 'magiclink',
+            email,
+            token: internalOtp,
+            type: 'email',
           })
 
           if (verifySession.data.user) {
@@ -85,34 +144,52 @@ export async function POST(request: Request) {
       }
 
       return NextResponse.json(
-        { success: false, error: 'Kode verifikasi email salah atau sudah kedaluwarsa.' },
+        {
+          success: false,
+          error: otpValidation.error || 'Kode verifikasi email salah atau sudah kedaluwarsa.',
+          message: otpValidation.error || 'Kode verifikasi email salah.',
+          remainingAttempts: otpValidation.remainingAttempts,
+        },
         { status: 400 }
       )
     }
 
-    // 2. Verifikasi OTP Nomor Telepon
+    // 5. Verifikasi OTP Nomor Telepon
     if (type === 'phone') {
-      const formattedPhone = normalizeIndonesianPhone(target.trim())
+      const formattedPhone = normalizeIndonesianPhone(sanitizePhone(target))
 
       // Coba verifikasi SMS standar Supabase
-      const { data, error } = await supabase.auth.verifyOtp({
-        phone: formattedPhone,
-        token: token.trim(),
-        type: 'sms',
-      })
-
-      if (!error && data.session) {
-        return NextResponse.json({
-          success: true,
-          message: 'Verifikasi nomor telepon berhasil.',
-          user: data.user,
+      try {
+        const { data, error } = await supabase.auth.verifyOtp({
+          phone: formattedPhone,
+          token: cleanToken,
+          type: 'sms',
         })
+
+        if (!error && data.session) {
+          return NextResponse.json({
+            success: true,
+            message: 'Verifikasi nomor telepon berhasil.',
+            user: data.user,
+          })
+        }
+      } catch {
+        // Fallback to internal verification
       }
 
-      // Verifikasi via kode OTP tersimpan (SMS fallback / demo OTP)
-      if (checkAndConsumeOtp(formattedPhone, token)) {
+      // Verifikasi via kode OTP internal dengan perlindungan Brute-Force
+      const otpValidation = checkAndConsumeOtp(formattedPhone, cleanToken)
+
+      if (otpValidation.isLocked) {
+        return NextResponse.json(
+          { success: false, error: otpValidation.error, message: otpValidation.error },
+          { status: 423 }
+        )
+      }
+
+      if (otpValidation.valid) {
         const admin = createAdminClient()
-        const emailForPhone = `phone_${formattedPhone.replace(/\+/g, '')}@karsakasir.local`
+        const emailForPhone = `phone_${formattedPhone.replace(/\+/g, '')}@suparmanperkakas.local`
 
         // Pastikan akun user terdaftar di Supabase Auth
         await admin.auth.admin.createUser({
@@ -125,16 +202,18 @@ export async function POST(request: Request) {
           },
         })
 
-        // Generate magiclink session token
+        // Generate magiclink
         const linkRes = await admin.auth.admin.generateLink({
           type: 'magiclink',
           email: emailForPhone,
         })
 
-        if (linkRes.data?.properties?.hashed_token) {
+        const internalOtp = linkRes.data?.properties?.email_otp
+        if (internalOtp) {
           const verifySession = await supabase.auth.verifyOtp({
-            token_hash: linkRes.data.properties.hashed_token,
-            type: 'magiclink',
+            email: emailForPhone,
+            token: internalOtp,
+            type: 'email',
           })
 
           if (verifySession.data.user) {
@@ -148,19 +227,24 @@ export async function POST(request: Request) {
       }
 
       return NextResponse.json(
-        { success: false, error: 'Kode verifikasi nomor telepon tidak valid atau kedaluwarsa.' },
+        {
+          success: false,
+          error: otpValidation.error || 'Kode verifikasi nomor telepon tidak valid atau kedaluwarsa.',
+          message: otpValidation.error || 'Kode verifikasi nomor telepon salah.',
+          remainingAttempts: otpValidation.remainingAttempts,
+        },
         { status: 400 }
       )
     }
 
     return NextResponse.json(
-      { success: false, error: 'Tipe verifikasi tidak valid.' },
+      { success: false, error: 'Tipe verifikasi tidak valid.', message: 'Tipe verifikasi tidak valid.' },
       { status: 400 }
     )
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
     return NextResponse.json(
-      { success: false, error: `Gagal memverifikasi kode: ${msg}` },
+      { success: false, error: `Gagal memverifikasi kode: ${msg}`, message: `Terjadi kendala verifikasi: ${msg}` },
       { status: 500 }
     )
   }

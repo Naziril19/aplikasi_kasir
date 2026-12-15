@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/client'
 import { Produk, CreateProdukInput, UpdateProdukInput, ProductStats } from '@/types/pos'
 import { INITIAL_PRODUK } from '@/lib/mockData'
+import { sanitizeText, validateInputSecurity } from '@/lib/security'
 
 /**
  * Mengambil daftar produk dari database Supabase (view v_produk atau tabel produk)
@@ -69,17 +70,26 @@ export async function getProduk(): Promise<{ produk: Produk[]; isFallback: boole
 export async function createProduk(input: CreateProdukInput): Promise<Produk> {
   const supabase = createClient()
 
+  // 1. Validasi Keamanan (Deteksi SQL Injection & XSS)
+  const secName = validateInputSecurity(input.nama_produk)
+  const secBarcode = validateInputSecurity(input.barcode)
+  const secId = validateInputSecurity(input.id_produk)
+
+  if (!secName.isSafe || !secBarcode.isSafe || !secId.isSafe) {
+    throw new Error('Input produk mengandung karakter atau pola serangan yang tidak diizinkan!')
+  }
+
   const payload = {
-    id_produk: input.id_produk.trim(),
-    barcode: input.barcode.trim(),
-    nama_produk: input.nama_produk.trim(),
-    id_kategori: input.id_kategori,
-    satuan: input.satuan.trim(),
+    id_produk: sanitizeText(input.id_produk, 10),
+    barcode: sanitizeText(input.barcode, 20),
+    nama_produk: sanitizeText(input.nama_produk, 150),
+    id_kategori: sanitizeText(input.id_kategori, 10),
+    satuan: sanitizeText(input.satuan, 30),
     harga_modal: Number(input.harga_modal),
     harga_jual: Number(input.harga_jual),
     stok: Number(input.stok),
     stok_minimum: Number(input.stok_minimum),
-    foto_produk: input.foto_produk || `${input.id_produk}.jpg`,
+    foto_produk: sanitizeText(input.foto_produk || `${input.id_produk}.jpg`, 200),
     status: input.status,
   }
 
@@ -125,15 +135,21 @@ export async function updateProduk(
   const supabase = createClient()
 
   const payload: Record<string, unknown> = {}
-  if (input.nama_produk !== undefined) payload.nama_produk = input.nama_produk.trim()
-  if (input.barcode !== undefined) payload.barcode = input.barcode.trim()
-  if (input.id_kategori !== undefined) payload.id_kategori = input.id_kategori
-  if (input.satuan !== undefined) payload.satuan = input.satuan.trim()
+  if (input.nama_produk !== undefined) {
+    if (!validateInputSecurity(input.nama_produk).isSafe) throw new Error('Nama produk tidak aman!')
+    payload.nama_produk = sanitizeText(input.nama_produk, 150)
+  }
+  if (input.barcode !== undefined) {
+    if (!validateInputSecurity(input.barcode).isSafe) throw new Error('Barcode tidak aman!')
+    payload.barcode = sanitizeText(input.barcode, 20)
+  }
+  if (input.id_kategori !== undefined) payload.id_kategori = sanitizeText(input.id_kategori, 10)
+  if (input.satuan !== undefined) payload.satuan = sanitizeText(input.satuan, 30)
   if (input.harga_modal !== undefined) payload.harga_modal = Number(input.harga_modal)
   if (input.harga_jual !== undefined) payload.harga_jual = Number(input.harga_jual)
   if (input.stok !== undefined) payload.stok = Number(input.stok)
   if (input.stok_minimum !== undefined) payload.stok_minimum = Number(input.stok_minimum)
-  if (input.foto_produk !== undefined) payload.foto_produk = input.foto_produk
+  if (input.foto_produk !== undefined) payload.foto_produk = sanitizeText(input.foto_produk, 200)
   if (input.status !== undefined) payload.status = input.status
 
   const { data, error } = await supabase
@@ -347,4 +363,88 @@ export async function uploadProductImage(file: File, id_produk: string): Promise
   }
 
   return fileName
+}
+
+/**
+ * Mencari produk secara langsung berdasarkan kode barcode (EAN-13 / barcode)
+ */
+export async function getProdukByBarcode(barcode: string): Promise<Produk | null> {
+  const cleanBarcode = barcode.trim()
+  if (!cleanBarcode) return null
+
+  // Validasi Keamanan Input Barcode
+  if (!validateInputSecurity(cleanBarcode).isSafe) {
+    throw new Error('Kode barcode mengandung karakter tidak diizinkan!')
+  }
+
+  const supabase = createClient()
+
+  // 1. Coba query ke view v_produk terlebih dahulu
+  const { data: viewData, error: viewError } = await supabase
+    .from('v_produk')
+    .select('*')
+    .eq('barcode', cleanBarcode)
+    .maybeSingle()
+
+  if (!viewError && viewData) {
+    return viewData as Produk
+  }
+
+  // 2. Query ke tabel produk dengan relasi kategori
+  const { data, error } = await supabase
+    .from('produk')
+    .select(`
+      *,
+      kategori:kategori(*)
+    `)
+    .eq('barcode', cleanBarcode)
+    .maybeSingle()
+
+  if (error || !data) {
+    return null
+  }
+
+  const hModal = Number(data.harga_modal)
+  const hJual = Number(data.harga_jual)
+  const sQty = Number(data.stok)
+  const sMin = Number(data.stok_minimum)
+
+  let sKetersediaan: 'Habis' | 'Stok Menipis' | 'Tersedia' = 'Tersedia'
+  if (sQty === 0) sKetersediaan = 'Habis'
+  else if (sQty <= sMin) sKetersediaan = 'Stok Menipis'
+
+  return {
+    ...data,
+    nama_kategori: data.kategori?.nama_kategori,
+    margin_rp: hJual - hModal,
+    margin_persen: hModal > 0 ? Math.round(((hJual - hModal) / hModal) * 100 * 100) / 100 : 0,
+    total_nilai_aset: hModal * sQty,
+    status_stok: sKetersediaan,
+  } as Produk
+}
+
+/**
+ * Validasi apakah barcode unik di database Supabase
+ */
+export async function isBarcodeUnique(
+  barcode: string,
+  excludeIdProduk?: string
+): Promise<boolean> {
+  const cleanBarcode = barcode.trim()
+  if (!cleanBarcode) return true
+
+  const supabase = createClient()
+  let query = supabase.from('produk').select('id_produk').eq('barcode', cleanBarcode)
+
+  if (excludeIdProduk) {
+    query = query.neq('id_produk', excludeIdProduk)
+  }
+
+  const { data, error } = await query
+  if (error) {
+    console.warn('Gagal memvalidasi keunikan barcode:', error)
+    return true
+  }
+
+  return (data || []).length === 0
 }

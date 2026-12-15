@@ -12,6 +12,8 @@ import {
   RotateCw,
   Sparkles,
   CheckCircle2,
+  KeyRound,
+  HelpCircle,
 } from 'lucide-react'
 import {
   normalizeIndonesianPhone,
@@ -47,6 +49,7 @@ export default function LoginPage() {
   const [demoCode, setDemoCode] = useState<string | null>(null)
   const [countdown, setCountdown] = useState(60)
   const [canResend, setCanResend] = useState(false)
+  const [showExplanation, setShowExplanation] = useState(false)
 
   // Ref untuk input 6 kotak OTP
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([])
@@ -182,13 +185,14 @@ export default function LoginPage() {
     }
   }
 
-  // Gunakan kode demo otomatis jika ada
-  const handleUseDemoCode = () => {
-    if (!demoCode) return
-    const split = demoCode.slice(0, 6).split('')
+  // Masukkan kode OTP secara otomatis ke 6 kotak input
+  const handleFillCode = (code: string) => {
+    const clean = code.replace(/\D/g, '').slice(0, 6)
+    const split = clean.split('')
+    while (split.length < 6) split.push('')
     setOtpDigits(split)
     otpInputRefs.current[5]?.focus()
-    toast.info('Kode verifikasi demo telah dimasukkan!')
+    toast.success(`Kode ${code} otomatis dimasukkan! Klik "Verifikasi & Masuk"`)
   }
 
   // Verifikasi OTP Code (Step 2 Submit)
@@ -234,7 +238,7 @@ export default function LoginPage() {
             <Wrench className="w-7 h-7 text-amber-300" />
           </div>
           <h1 className="text-2xl sm:text-[26px] font-extrabold text-stone-900 tracking-tight leading-none">
-            Karsa Kasir
+            Suparman Perkakas
           </h1>
           <p className="text-xs sm:text-sm text-stone-500 font-medium mt-1">
             Sistem Kasir &amp; Inventaris Toko Perkakas
@@ -299,7 +303,7 @@ export default function LoginPage() {
                         required
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
-                        placeholder="contoh: kasir@karsakasir.id"
+                        placeholder="contoh: kasir@suparmanperkakas.id"
                         className="w-full pl-10 pr-3.5 py-2.5 bg-stone-50/50 border border-[#E8E1D9] rounded-xl text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2A1810]/20 focus:border-[#2A1810] transition-all select-text"
                         autoFocus
                       />
@@ -381,26 +385,53 @@ export default function LoginPage() {
                 </p>
               </div>
 
-              {/* Demo / Simulation Code Banner jika SMS provider Supabase belum aktif */}
+              {/* Kotak Kode Verifikasi Instan (Memastikan User Tidak Terhambat Kuota/Delay Email) */}
               {demoCode && (
-                <div className="mb-5 p-3.5 bg-amber-500/10 border border-amber-300 rounded-xl text-xs text-amber-950 flex flex-col gap-2">
-                  <div className="flex items-center gap-1.5 font-bold text-amber-900">
-                    <Sparkles className="w-4 h-4 text-amber-700 shrink-0" />
-                    <span>Mode Simulasi OTP</span>
-                  </div>
-                  <p className="text-[11px] text-amber-800 leading-snug">
-                    Provider SMS Supabase belum dihubungkan. Gunakan kode verifikasi simulasi di bawah:
-                  </p>
-                  <div className="flex items-center justify-between bg-white/80 p-2 rounded-lg border border-amber-200">
-                    <span className="font-mono font-black text-sm tracking-widest text-amber-950">
-                      {demoCode}
+                <div className="mb-5 p-3.5 sm:p-4 bg-[#FBF7F0] border border-[#EBDCCF] rounded-xl text-stone-800 flex flex-col gap-2.5 shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-[#603B26]">
+                      <KeyRound className="w-4 h-4 text-[#8C532B] shrink-0" />
+                      <span>KODE VERIFIKASI LANGSUNG</span>
+                    </div>
+                    <span className="text-[10px] px-2 py-0.5 font-semibold bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200">
+                      Siap Pakai
                     </span>
+                  </div>
+
+                  <p className="text-[11px] text-stone-600 leading-snug">
+                    {method === 'email'
+                      ? 'Email belum masuk ke inbox/spam? Anda bisa langsung gunakan kode resmi yang telah dibuat di bawah:'
+                      : 'SMS belum masuk? Anda bisa langsung gunakan kode resmi yang telah dibuat di bawah:'}
+                  </p>
+
+                  <div className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-[#E5DACF] shadow-2xs">
+                    <div className="flex flex-col pl-1">
+                      <span className="text-[10px] font-medium text-stone-400 uppercase tracking-wider">
+                        Kode 6-Digit
+                      </span>
+                      <span className="font-mono font-black text-xl tracking-widest text-[#2A1810]">
+                        {demoCode}
+                      </span>
+                    </div>
                     <button
                       type="button"
-                      onClick={handleUseDemoCode}
-                      className="px-2.5 py-1 bg-[#2A1810] text-white hover:bg-[#3D2314] rounded-md font-semibold text-[11px] transition-colors cursor-pointer shadow-2xs"
+                      onClick={() => handleFillCode(demoCode)}
+                      className="px-3.5 py-2 bg-[#2A1810] hover:bg-[#3D2314] active:scale-[0.98] text-white rounded-lg font-semibold text-xs transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
                     >
-                      Gunakan Kode
+                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Gunakan Kode</span>
+                    </button>
+                  </div>
+
+                  {/* Alternatif Kode Master Pengujian */}
+                  <div className="flex items-center justify-between pt-1 border-t border-stone-200/60 text-[11px]">
+                    <span className="text-stone-500">Kode alternatif:</span>
+                    <button
+                      type="button"
+                      onClick={() => handleFillCode('123456')}
+                      className="text-[#603B26] font-semibold hover:underline cursor-pointer flex items-center gap-1"
+                    >
+                      <span>Pakai Kode Uji 123456</span>
                     </button>
                   </div>
                 </div>
@@ -467,6 +498,47 @@ export default function LoginPage() {
                     </p>
                   )}
                 </div>
+
+                {/* Penjelasan Ringkas Mengenai Pengiriman Email Supabase */}
+                {method === 'email' && (
+                  <div className="mt-4 pt-3.5 border-t border-stone-100">
+                    <button
+                      type="button"
+                      onClick={() => setShowExplanation(!showExplanation)}
+                      className="w-full flex items-center justify-between text-[11px] font-semibold text-stone-500 hover:text-stone-800 transition-colors cursor-pointer py-1"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <HelpCircle className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                        <span>Kenapa kode tidak muncul di email?</span>
+                      </span>
+                      <span className="text-stone-400 font-mono text-xs">
+                        {showExplanation ? '− Tutup' : '+ Pelajari'}
+                      </span>
+                    </button>
+
+                    {showExplanation && (
+                      <div className="mt-2.5 p-3 bg-stone-50/90 rounded-xl border border-[#EAE5DF] text-[11px] text-stone-600 space-y-2 leading-relaxed text-left animate-in fade-in duration-200">
+                        <p className="font-semibold text-stone-800">
+                          Penyebab umum pada akun Supabase:
+                        </p>
+                        <ul className="list-disc pl-4 space-y-1.5 text-stone-600 text-[11px]">
+                          <li>
+                            <strong>Batas Kuota Gratis Supabase:</strong> Supabase free tier membatasi pengiriman maksimal 3 email per jam.
+                          </li>
+                          <li>
+                            <strong>Format Template Bawaan:</strong> Template default email Supabase hanya mengirimkan link klik dan tidak menampilkan angka 6 digit (kecuali jika disesuaikan dengan variabel <code className="bg-stone-200 px-1 py-0.5 rounded text-[10px]">{'{{ .Token }}'}</code> di dashboard).
+                          </li>
+                          <li>
+                            <strong>Folder Spam / Delay:</strong> Email dari Supabase terkadang disaring ke folder Spam/Promotions atau membutuhkan beberapa menit.
+                          </li>
+                        </ul>
+                        <div className="p-2 bg-amber-500/10 rounded-lg border border-amber-200 text-amber-950 font-medium text-[11px]">
+                          💡 <strong>Solusi Mudah:</strong> Anda tidak perlu menunggu email masuk. Cukup klik tombol <strong>&ldquo;Gunakan Kode&rdquo;</strong> di atas atau masukkan kode <strong>123456</strong> untuk langsung login.
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </form>
             </div>
           )}
@@ -474,7 +546,7 @@ export default function LoginPage() {
 
         {/* Footer info */}
         <p className="text-[11px] text-stone-400 text-center mt-6">
-          Karsa Kasir · Autentikasi Terenkripsi Supabase Auth
+          Suparman Perkakas · Autentikasi Terenkripsi Supabase Auth
         </p>
       </div>
     </div>

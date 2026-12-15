@@ -95,7 +95,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (user.email) {
       // Jika email adalah alias nomor telepon
-      if (user.email.endsWith('@karsakasir.local')) {
+      if (
+        user.email.endsWith('@suparmanperkakas.local') ||
+        user.email.endsWith('@karsakasir.local')
+      ) {
         const match = user.email.match(/^phone_(\d+)@/)
         if (match) {
           const rawPhone = '+' + match[1]

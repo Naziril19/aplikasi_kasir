@@ -44,9 +44,9 @@ export function Sidebar({
             </div>
             <div>
               <h1 className="font-bold text-white text-lg tracking-tight leading-tight">
-                Karsa Kasir
+                Suparman Perkakas
               </h1>
-              <p className="text-[11px] text-stone-400 font-medium">Toko Perkakas</p>
+              <p className="text-[11px] text-stone-400 font-medium">Toko Perkakas &amp; Bangunan</p>
             </div>
           </div>
 

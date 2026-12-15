@@ -61,7 +61,7 @@ export interface CartItem {
 
 export type MetodePembayaran = 'Tunai' | 'QRIS' | 'Transfer' | 'Kartu'
 export type StatusTransaksi = 'Selesai' | 'Dibatalkan' | 'Batal'
-export type TipeLayanan = 'Makan di Tempat' | 'Bawa Pulang'
+export type TipeLayanan = 'Langsung' | 'Makan di Tempat' | 'Bawa Pulang' | string
 
 export interface Transaksi {
   id_transaksi: string
@@ -155,6 +155,7 @@ export interface ProsesTransaksiPayload {
   id_transaksi: string
   no_struk: string
   id_pelanggan?: string
+  tanggal?: string
   subtotal: number
   diskon: number
   ppn: number

@@ -117,7 +117,7 @@ export default function LaporanPenjualanPage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         {/* Header */}
         <Header
-          breadcrumb="Karsa Kasir / Laporan"
+          breadcrumb="Suparman Perkakas / Laporan"
           title="Laporan Penjualan"
           showAddButton={true}
           onOpenAddProduct={() => router.push('/produk')}

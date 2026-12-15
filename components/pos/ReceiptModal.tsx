@@ -43,11 +43,14 @@ export function ReceiptModal({ isOpen, onClose, transaction }: ReceiptModalProps
         >
           {/* Shop Title */}
           <div className="text-center space-y-0.5 border-b border-dashed border-stone-300 pb-3">
-            <h4 className="font-bold text-sm tracking-widest text-stone-900 font-sans">
-              KARSA KASIR
+            <h4 className="font-bold text-sm tracking-widest text-stone-900 font-sans uppercase">
+              SUPARMAN PERKAKAS
             </h4>
-            <p className="text-[11px] text-stone-600 font-sans font-semibold">Toko Perkakas &amp; Bangunan</p>
-            <p className="text-[10px] text-stone-400">Jl. Raya Teknik Utama No. 42</p>
+            <p className="text-[11px] text-stone-600 font-sans font-semibold">Toko Perkakas &amp; Alat Bangunan</p>
+            <p className="text-[10px] text-stone-500 leading-tight">
+              Jl. Stroberi Raya Indah BMI No.17 A i.2, Bojongmalaka<br />
+              Kec. Baleendah, Kab. Bandung, Jawa Barat 40375
+            </p>
           </div>
 
           {/* Meta Info */}

@@ -22,8 +22,6 @@ interface TransactionPanelProps {
   onClearCart: () => void
   customerNameOrTable: string
   onCustomerNameChange: (val: string) => void
-  serviceType?: 'Makan di Tempat' | 'Bawa Pulang'
-  onServiceTypeChange?: (val: 'Makan di Tempat' | 'Bawa Pulang') => void
   discountType: 'fixed' | 'percentage'
   onDiscountTypeChange: (val: 'fixed' | 'percentage') => void
   discountValue: number
@@ -49,8 +47,6 @@ export function TransactionPanel({
   onClearCart,
   customerNameOrTable,
   onCustomerNameChange,
-  serviceType = 'Makan di Tempat',
-  onServiceTypeChange,
   discountType,
   onDiscountTypeChange,
   discountValue,
@@ -213,43 +209,16 @@ export function TransactionPanel({
           </div>
         </div>
 
-        {/* Pelanggan & Tipe Layanan */}
-        <div className="space-y-2">
+        {/* Pelanggan / Catatan */}
+        <div>
           <input
             type="text"
             value={customerNameOrTable}
             onChange={(e) => onCustomerNameChange(e.target.value)}
-            placeholder="Nama pelanggan atau nomor meja (opsional)"
+            placeholder="Nama pelanggan / catatan (opsional)"
             style={{ color: '#1c1917' }}
             className="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200/90 rounded-xl text-xs md:text-sm font-medium text-stone-900 placeholder:text-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#3D2314]/20 focus:border-[#3D2314] transition-all select-text"
           />
-
-          <div className="grid grid-cols-2 gap-1 p-1 bg-[#EFEAE2] rounded-xl border border-[#E4DDD3]">
-            <button
-              type="button"
-              onClick={() => onServiceTypeChange?.('Makan di Tempat')}
-              className={cn(
-                'py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer text-center',
-                serviceType === 'Makan di Tempat'
-                  ? 'bg-white text-stone-900 shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-900 hover:bg-white/50'
-              )}
-            >
-              Makan di Tempat
-            </button>
-            <button
-              type="button"
-              onClick={() => onServiceTypeChange?.('Bawa Pulang')}
-              className={cn(
-                'py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer text-center',
-                serviceType === 'Bawa Pulang'
-                  ? 'bg-white text-stone-900 shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-900 hover:bg-white/50'
-              )}
-            >
-              Bawa Pulang
-            </button>
-          </div>
         </div>
 
         {/* Cart Items List or Empty State */}

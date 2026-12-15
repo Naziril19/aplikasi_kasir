@@ -8,7 +8,7 @@ import * as z from 'zod'
 import { X, Upload, Plus, Image as ImageIcon, Check, Barcode as BarcodeIcon, Lock } from 'lucide-react'
 import { Kategori, Produk, StatusProduk } from '@/types/pos'
 import { formatRupiah, getProductImageUrl } from '@/lib/utils'
-import { updateProduk, uploadProductImage } from '@/services/productService'
+import { updateProduk, uploadProductImage, isBarcodeUnique } from '@/services/productService'
 import { createKategori } from '@/services/categoryService'
 import { toast } from 'sonner'
 
@@ -147,6 +147,16 @@ export function EditProductModal({
     setIsUploading(true)
 
     try {
+      // Validasi keunikan barcode (kecuali untuk produk itu sendiri)
+      if (data.barcode && data.barcode.trim()) {
+        const isUnique = await isBarcodeUnique(data.barcode.trim(), product.id_produk)
+        if (!isUnique) {
+          toast.error(`Barcode "${data.barcode}" sudah digunakan oleh produk lain! Barcode harus unik.`)
+          setIsUploading(false)
+          return
+        }
+      }
+
       let fotoPath = product.foto_produk
 
       // Jika ada file gambar baru yang diunggah

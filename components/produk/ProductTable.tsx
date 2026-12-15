@@ -10,6 +10,7 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
+  Barcode as BarcodeIcon,
 } from 'lucide-react'
 import { Produk } from '@/types/pos'
 import { formatRupiah, getProductImageUrl, cn } from '@/lib/utils'
@@ -122,9 +123,17 @@ export function ProductTable({
                           >
                             {p.nama_produk}
                           </h4>
-                          <span className="text-[11px] sm:text-xs text-stone-400 font-mono font-normal block mt-0.5 tracking-wide">
-                            {p.id_produk}
-                          </span>
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            <span className="text-[11px] sm:text-xs text-stone-400 font-mono font-normal tracking-wide">
+                              {p.id_produk}
+                            </span>
+                            {p.barcode && (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-stone-600 bg-stone-100 border border-stone-200/80 px-1.5 py-0.5 rounded font-mono">
+                                <BarcodeIcon className="w-2.5 h-2.5 text-stone-400" />
+                                {p.barcode}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>

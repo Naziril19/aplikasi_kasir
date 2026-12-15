@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { Search, Plus, Wrench, Barcode as BarcodeIcon, X } from 'lucide-react'
 import { Produk, Kategori } from '@/types/pos'
 import { formatRupiah, getProductImageUrl, cn } from '@/lib/utils'
+import { BarcodeScannerInput } from '@/components/pos/BarcodeScannerInput'
 
 interface ProductCatalogProps {
   produk: Produk[]
@@ -14,6 +15,7 @@ interface ProductCatalogProps {
   searchQuery: string
   onSearchChange: (query: string) => void
   onAddToCart: (item: Produk) => void
+  onScanBarcode: (barcode: string) => Promise<boolean | void>
 }
 
 export function ProductCatalog({
@@ -24,6 +26,7 @@ export function ProductCatalog({
   searchQuery,
   onSearchChange,
   onAddToCart,
+  onScanBarcode,
 }: ProductCatalogProps) {
   // Filter produk by category, search by name, code, or barcode
   const filteredProduk = useMemo(() => {
@@ -44,33 +47,40 @@ export function ProductCatalog({
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-[#FAF7F2] p-4 sm:p-6 lg:p-7">
-      {/* Top Bar: Search & Category Filter */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-4 sm:mb-6 shrink-0">
-        {/* Search Bar */}
-        <div className="relative flex-1 max-w-sm lg:max-w-md">
-          <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Cari nama produk atau SKU..."
-            style={{ color: '#1c1917' }}
-            className="w-full pl-9 pr-9 py-2 bg-white border border-[#E8E1D9] rounded-xl text-xs md:text-sm font-medium text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#2A1810]/20 focus:border-[#2A1810] shadow-2xs transition-all select-text"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-0.5 rounded-full transition-colors cursor-pointer"
-              title="Hapus pencarian"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+      {/* Top Bar: Barcode Scanner, Search Bar & Category Filter */}
+      <div className="flex flex-col gap-3 mb-4 sm:mb-6 shrink-0">
+        <div className="flex flex-col sm:flex-row items-stretch gap-3">
+          {/* 1. Barcode Scanner Input */}
+          <div className="flex-1 min-w-[280px]">
+            <BarcodeScannerInput onScan={onScanBarcode} />
+          </div>
+
+          {/* 2. Manual Search Bar */}
+          <div className="relative w-full sm:w-72 lg:w-80">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Cari nama produk atau SKU..."
+              style={{ color: '#1c1917' }}
+              className="w-full pl-9 pr-9 py-2 bg-white border border-[#E8E1D9] rounded-xl text-xs md:text-sm font-medium text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#2A1810]/20 focus:border-[#2A1810] shadow-2xs transition-all select-text"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-0.5 rounded-full transition-colors cursor-pointer"
+                title="Hapus pencarian"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Category Pills */}
-        <div className="inline-flex items-center gap-1 bg-[#EFEAE2] p-1 rounded-xl border border-[#E4DDD3] overflow-x-auto scrollbar-none shrink-0">
+        {/* 3. Category Filter Pills */}
+        <div className="inline-flex items-center gap-1 bg-[#EFEAE2] p-1 rounded-xl border border-[#E4DDD3] overflow-x-auto scrollbar-none self-start max-w-full">
           <button
             type="button"
             onClick={() => onSelectKategori(null)}

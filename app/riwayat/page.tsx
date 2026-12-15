@@ -13,7 +13,7 @@ import { CancelTransactionDialog } from '@/components/riwayat/CancelTransactionD
 import { Transaksi, TodayStats } from '@/types/pos'
 import {
   getRiwayatTransaksi,
-  batalkanTransaksi,
+  hapusTransaksi,
   getTodayStats,
 } from '@/services/transactionService'
 import { getProduk, calculateProductStats } from '@/services/productService'
@@ -34,7 +34,7 @@ export default function RiwayatTransaksiPage() {
 
   // Modals & Dialog State
   const [selectedReceiptTrx, setSelectedReceiptTrx] = useState<Transaksi | null>(null)
-  const [cancellingTrx, setCancellingTrx] = useState<Transaksi | null>(null)
+  const [deletingTrx, setDeletingTrx] = useState<Transaksi | null>(null)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
 
   // Sidebar Metadata State (Low stock & Today stats)
@@ -98,17 +98,17 @@ export default function RiwayatTransaksiPage() {
     })
   }, [loadTransactions])
 
-  // Handle Cancel Transaction
-  const handleConfirmCancel = async (id_transaksi: string, alasan?: string) => {
+  // Handle Delete Transaction
+  const handleConfirmDelete = async (id_transaksi: string, alasan?: string) => {
     try {
-      const result = await batalkanTransaksi(id_transaksi, alasan)
+      const result = await hapusTransaksi(id_transaksi, alasan)
       if (!result.success) {
-        toast.error(result.error || 'Gagal membatalkan transaksi')
+        toast.error(result.error || 'Gagal menghapus transaksi')
         return
       }
 
       toast.success(
-        `Transaksi ${cancellingTrx?.no_struk || id_transaksi} berhasil dibatalkan. Stok barang telah dikembalikan!`,
+        `Transaksi ${deletingTrx?.no_struk || id_transaksi} berhasil dihapus. Stok barang telah dikembalikan!`,
         { duration: 3000 }
       )
 
@@ -137,7 +137,7 @@ export default function RiwayatTransaksiPage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         {/* Header */}
         <Header
-          breadcrumb="Karsa Kasir / Riwayat"
+          breadcrumb="Suparman Perkakas / Riwayat"
           title="Riwayat Transaksi"
           showAddButton={false}
           onToggleMobileSidebar={() => setIsMobileSidebarOpen(true)}
@@ -161,7 +161,7 @@ export default function RiwayatTransaksiPage() {
           <TransactionTable
             transactions={transactions}
             onOpenReceipt={(trx) => setSelectedReceiptTrx(trx)}
-            onOpenCancel={(trx) => setCancellingTrx(trx)}
+            onOpenDelete={(trx) => setDeletingTrx(trx)}
             isLoading={isLoading && !isPending && transactions.length === 0}
           />
         </div>
@@ -174,12 +174,12 @@ export default function RiwayatTransaksiPage() {
         transaction={selectedReceiptTrx}
       />
 
-      {/* 4. Dialog Konfirmasi Pembatalan Transaksi */}
+      {/* 4. Dialog Konfirmasi Penghapusan Transaksi */}
       <CancelTransactionDialog
-        isOpen={cancellingTrx !== null}
-        onClose={() => setCancellingTrx(null)}
-        transaction={cancellingTrx}
-        onConfirmCancel={handleConfirmCancel}
+        isOpen={deletingTrx !== null}
+        onClose={() => setDeletingTrx(null)}
+        transaction={deletingTrx}
+        onConfirmDelete={handleConfirmDelete}
       />
     </div>
   )
