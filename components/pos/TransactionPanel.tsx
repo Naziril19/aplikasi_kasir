@@ -7,7 +7,7 @@ import {
   Plus,
   Minus,
   QrCode,
-  CreditCard,
+  HandCoins,
   Building2,
   Banknote,
   X,
@@ -26,8 +26,6 @@ interface TransactionPanelProps {
   onDiscountTypeChange: (val: 'fixed' | 'percentage') => void
   discountValue: number
   onDiscountValueChange: (val: number) => void
-  taxEnabled: boolean
-  onTaxEnabledChange: (val: boolean) => void
   paymentMethod: MetodePembayaran
   onPaymentMethodChange: (val: MetodePembayaran) => void
   cashReceived: number
@@ -51,8 +49,6 @@ export function TransactionPanel({
   onDiscountTypeChange,
   discountValue,
   onDiscountValueChange,
-  taxEnabled,
-  onTaxEnabledChange,
   paymentMethod,
   onPaymentMethodChange,
   cashReceived,
@@ -86,18 +82,10 @@ export function TransactionPanel({
     return Math.min(subtotal, discountValue)
   }, [subtotal, discountValue, discountType])
 
-  const taxableAmount = Math.max(0, subtotal - discountAmount)
-
-  // Tax 11% calculation
-  const taxAmount = useMemo(() => {
-    if (!taxEnabled || taxableAmount <= 0) return 0
-    return taxableAmount * 0.11
-  }, [taxEnabled, taxableAmount])
-
   // Total final amount
   const totalAmount = useMemo(() => {
-    return taxableAmount + taxAmount
-  }, [taxableAmount, taxAmount])
+    return Math.max(0, subtotal - discountAmount)
+  }, [subtotal, discountAmount])
 
   // Change amount
   const changeAmount = useMemo(() => {
@@ -304,52 +292,39 @@ export function TransactionPanel({
           )}
         </div>
 
-        {/* Diskon & PPN */}
+        {/* Diskon */}
         <div className="pt-3 border-t border-stone-100 space-y-3">
-          <div className="flex items-center gap-3">
-            {/* Diskon control */}
-            <div className="flex-1 flex items-center bg-stone-50 border border-stone-200/90 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-[#3D2314]/20 focus-within:border-[#3D2314]">
-              <button
-                type="button"
-                onClick={() =>
-                  onDiscountTypeChange(
-                    discountType === 'fixed' ? 'percentage' : 'fixed'
-                  )
-                }
-                className="px-3 py-2 bg-stone-100 text-stone-600 hover:bg-stone-200 text-xs font-bold border-r border-stone-200 transition-colors cursor-pointer"
-                title="Beralih antara Rp dan %"
-              >
-                {discountType === 'fixed' ? 'Rp' : '%'}
-              </button>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={
-                  discountType === 'percentage'
-                    ? (discountValue > 0 ? String(discountValue) : discountInput)
-                    : (discountValue > 0
-                        ? formatNumber(discountValue)
-                        : discountInput
-                        ? formatNumber(parseInt(discountInput.replace(/\D/g, ''), 10) || 0)
-                        : '')
-                }
-                onChange={(e) => handleDiscountChange(e.target.value)}
-                placeholder="Diskon"
-                style={{ color: '#1c1917' }}
-                className="w-full px-3 py-2 bg-transparent text-sm font-semibold text-stone-900 placeholder:text-stone-400 focus:outline-hidden select-text"
-              />
-            </div>
-
-            {/* Checkbox PPN 11% */}
-            <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-stone-700 shrink-0">
-              <input
-                type="checkbox"
-                checked={taxEnabled}
-                onChange={(e) => onTaxEnabledChange(e.target.checked)}
-                className="w-4 h-4 rounded border-stone-300 text-[#3D2314] focus:ring-[#3D2314] cursor-pointer"
-              />
-              <span>PPN 11%</span>
-            </label>
+          {/* Diskon control */}
+          <div className="flex items-center bg-stone-50 border border-stone-200/90 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-[#3D2314]/20 focus-within:border-[#3D2314]">
+            <button
+              type="button"
+              onClick={() =>
+                onDiscountTypeChange(
+                  discountType === 'fixed' ? 'percentage' : 'fixed'
+                )
+              }
+              className="px-3 py-2 bg-stone-100 text-stone-600 hover:bg-stone-200 text-xs font-bold border-r border-stone-200 transition-colors cursor-pointer"
+              title="Beralih antara Rp dan %"
+            >
+              {discountType === 'fixed' ? 'Rp' : '%'}
+            </button>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={
+                discountType === 'percentage'
+                  ? (discountValue > 0 ? String(discountValue) : discountInput)
+                  : (discountValue > 0
+                      ? formatNumber(discountValue)
+                      : discountInput
+                      ? formatNumber(parseInt(discountInput.replace(/\D/g, ''), 10) || 0)
+                      : '')
+              }
+              onChange={(e) => handleDiscountChange(e.target.value)}
+              placeholder="Diskon (opsional)"
+              style={{ color: '#1c1917' }}
+              className="w-full px-3 py-2 bg-transparent text-sm font-semibold text-stone-900 placeholder:text-stone-400 focus:outline-hidden select-text"
+            />
           </div>
 
           {/* Subtotal & Breakdown */}
@@ -372,13 +347,6 @@ export function TransactionPanel({
               </div>
             )}
 
-            <div className="flex justify-between">
-              <span>PPN (11%)</span>
-              <span className="font-medium text-stone-800">
-                {formatRupiah(taxAmount)}
-              </span>
-            </div>
-
             <div className="flex justify-between items-baseline pt-2 border-t border-stone-100">
               <span className="text-base font-bold text-stone-900">Total</span>
               <span className="text-2xl font-extrabold text-stone-900 tracking-tight">
@@ -399,7 +367,7 @@ export function TransactionPanel({
                 { id: 'Tunai', label: 'Tunai', icon: Banknote },
                 { id: 'QRIS', label: 'QRIS', icon: QrCode },
                 { id: 'Transfer', label: 'Transfer', icon: Building2 },
-                { id: 'Kartu', label: 'Kartu', icon: CreditCard },
+                { id: 'Hutang', label: 'Hutang', icon: HandCoins },
               ] as const
             ).map((m) => {
               const isSelected = paymentMethod === m.id
@@ -505,6 +473,19 @@ export function TransactionPanel({
                   </span>
                 </div>
               </div>
+            </div>
+          ) : paymentMethod === 'Hutang' ? (
+            <div className="pt-1 space-y-2">
+              <div className="px-3.5 py-2 bg-amber-50 border border-amber-200/80 rounded-xl text-[11px] text-amber-800 leading-relaxed">
+                Transaksi dicatat sebagai <span className="font-bold">Hutang</span> (belum lunas). Disarankan mengisi nama pelanggan di atas agar mudah ditagih.
+              </div>
+              <input
+                type="text"
+                value={paymentReference}
+                onChange={(e) => onPaymentReferenceChange(e.target.value)}
+                placeholder="Catatan hutang / tanggal jatuh tempo (opsional)"
+                className="w-full px-3.5 py-2 bg-stone-50 border border-stone-200/90 rounded-xl text-xs text-stone-800 placeholder:text-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#3D2314]/20"
+              />
             </div>
           ) : (
             <div className="pt-1">

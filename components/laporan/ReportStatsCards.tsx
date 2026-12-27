@@ -13,12 +13,12 @@ export function ReportStatsCards({ kpi, periodLabel }: ReportStatsCardsProps) {
   // Format subtitle periode yang natural
   const getSubtextPeriod = () => {
     if (periodLabel.toLowerCase().includes('hari ini')) {
-      return 'Hari ini · termasuk PPN'
+      return 'Total omzet hari ini'
     }
     if (periodLabel.toLowerCase().includes('semua')) {
-      return 'Semua periode · termasuk PPN'
+      return 'Total omzet semua periode'
     }
-    return `${periodLabel.toLowerCase()} · termasuk PPN`
+    return `Total omzet ${periodLabel.toLowerCase()}`
   }
 
   return (

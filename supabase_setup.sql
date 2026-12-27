@@ -111,8 +111,8 @@ CREATE TABLE IF NOT EXISTS public.transaksi (
     diskon NUMERIC(12,2) DEFAULT 0 CHECK (diskon >= 0),
     ppn NUMERIC(12,2) DEFAULT 0 CHECK (ppn >= 0),
     total_harga NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (total_harga >= 0),
-    metode_pembayaran VARCHAR(30) NOT NULL, -- Tunai, QRIS, Transfer, Kartu
-    status_transaksi VARCHAR(20) NOT NULL DEFAULT 'Selesai' CHECK (status_transaksi IN ('Selesai', 'Dibatalkan', 'Batal')),
+    metode_pembayaran VARCHAR(30) NOT NULL, -- Tunai, QRIS, Transfer, Hutang
+    status_transaksi VARCHAR(20) NOT NULL DEFAULT 'Selesai' CHECK (status_transaksi IN ('Selesai', 'Belum Lunas', 'Dibatalkan', 'Batal')),
     uang_diterima NUMERIC(12,2) DEFAULT 0 CHECK (uang_diterima >= 0),
     uang_kembalian NUMERIC(12,2) DEFAULT 0 CHECK (uang_kembalian >= 0),
     tipe_layanan VARCHAR(30) DEFAULT 'Makan di Tempat',
@@ -249,7 +249,10 @@ BEGIN
         COALESCE((payload->>'ppn')::NUMERIC, 0),
         (payload->>'total_harga')::NUMERIC,
         payload->>'metode_pembayaran',
-        'Selesai',
+        COALESCE(
+            NULLIF(payload->>'status_transaksi', ''),
+            CASE WHEN payload->>'metode_pembayaran' = 'Hutang' THEN 'Belum Lunas' ELSE 'Selesai' END
+        ),
         COALESCE((payload->>'uang_diterima')::NUMERIC, 0),
         COALESCE((payload->>'uang_kembalian')::NUMERIC, 0),
         payload->>'catatan'
@@ -335,8 +338,8 @@ BEGIN
         RAISE EXCEPTION 'Transaksi % tidak ditemukan!', p_id_transaksi;
     END IF;
 
-    IF v_status <> 'Selesai' THEN
-        RAISE EXCEPTION 'Hanya transaksi berstatus Selesai yang dapat dibatalkan! Status saat ini: %', v_status;
+    IF v_status NOT IN ('Selesai', 'Belum Lunas') THEN
+        RAISE EXCEPTION 'Hanya transaksi berstatus Selesai atau Belum Lunas yang dapat dibatalkan! Status saat ini: %', v_status;
     END IF;
 
     -- Kembalikan stok untuk setiap item

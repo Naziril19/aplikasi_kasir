@@ -41,7 +41,9 @@ export function ConfirmPaymentDialog({
               Konfirmasi Selesaikan Transaksi
             </h3>
             <p className="text-xs text-stone-500 mt-0.5">
-              Pastikan pembayaran pelanggan telah diterima dengan benar.
+              {paymentMethod === 'Hutang'
+                ? 'Transaksi akan dicatat sebagai hutang pelanggan (belum lunas).'
+                : 'Pastikan pembayaran pelanggan telah diterima dengan benar.'}
             </p>
           </div>
         </div>
@@ -62,6 +64,12 @@ export function ConfirmPaymentDialog({
               {formatRupiah(totalAmount)}
             </span>
           </div>
+          {paymentMethod === 'Hutang' && (
+            <div className="flex justify-between font-bold text-amber-700">
+              <span>Status Pembayaran:</span>
+              <span>Belum Lunas (Hutang)</span>
+            </div>
+          )}
           {paymentMethod === 'Tunai' && (
             <>
               <div className="flex justify-between text-stone-500">
@@ -92,7 +100,11 @@ export function ConfirmPaymentDialog({
             className="px-5 py-2.5 rounded-xl bg-[#3D2314] hover:bg-[#2C190E] active:scale-95 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
           >
             <Check className="w-3.5 h-3.5" />
-            <span>Ya, Selesaikan Pembayaran</span>
+            <span>
+              {paymentMethod === 'Hutang'
+                ? 'Ya, Catat Hutang'
+                : 'Ya, Selesaikan Pembayaran'}
+            </span>
           </button>
         </div>
       </div>

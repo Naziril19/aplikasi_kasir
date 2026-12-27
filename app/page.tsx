@@ -43,7 +43,6 @@ export default function CashierPage() {
   const [customerNameOrTable, setCustomerNameOrTable] = useState('')
   const [discountType, setDiscountType] = useState<'fixed' | 'percentage'>('fixed')
   const [discountValue, setDiscountValue] = useState<number>(0)
-  const [taxEnabled, setTaxEnabled] = useState<boolean>(true)
   const [paymentMethod, setPaymentMethod] = useState<MetodePembayaran>('Tunai')
   const [cashReceived, setCashReceived] = useState<number>(0)
   const [paymentReference, setPaymentReference] = useState('')
@@ -304,16 +303,9 @@ export default function CashierPage() {
     return Math.min(subtotal, discountValue)
   }, [subtotal, discountValue, discountType])
 
-  const taxableAmount = Math.max(0, subtotal - discountAmount)
-
-  const taxAmount = useMemo(() => {
-    if (!taxEnabled || taxableAmount <= 0) return 0
-    return taxableAmount * 0.11
-  }, [taxEnabled, taxableAmount])
-
   const totalAmount = useMemo(() => {
-    return taxableAmount + taxAmount
-  }, [taxableAmount, taxAmount])
+    return Math.max(0, subtotal - discountAmount)
+  }, [subtotal, discountAmount])
 
   const changeAmount = useMemo(() => {
     if (paymentMethod !== 'Tunai') return 0
@@ -347,17 +339,30 @@ export default function CashierPage() {
     const idTransaksi = `TRX-${String(Date.now() % 1000000).padStart(6, '0')}`
     const noStruk = `SPP-${yymmdd}-${rand4}`
 
+    const combinedCatatan =
+      paymentMethod === 'Hutang' && paymentReference.trim()
+        ? [customerNameOrTable.trim(), `Ket. Hutang: ${paymentReference.trim()}`]
+            .filter(Boolean)
+            .join(' | ')
+        : customerNameOrTable.trim() || undefined
+
     const payload: ProsesTransaksiPayload = {
       id_transaksi: idTransaksi,
       no_struk: noStruk,
       subtotal,
       diskon: discountAmount,
-      ppn: taxAmount,
+      ppn: 0,
       total_harga: totalAmount,
       metode_pembayaran: paymentMethod,
-      uang_diterima: paymentMethod === 'Tunai' ? cashReceived : totalAmount,
+      status_transaksi: paymentMethod === 'Hutang' ? 'Belum Lunas' : 'Selesai',
+      uang_diterima:
+        paymentMethod === 'Tunai'
+          ? cashReceived
+          : paymentMethod === 'Hutang'
+          ? 0
+          : totalAmount,
       uang_kembalian: changeAmount,
-      catatan: customerNameOrTable.trim() || undefined,
+      catatan: combinedCatatan || undefined,
       items: cart.map((item) => ({
         id_produk: item.produk.id_produk,
         nama_produk: item.produk.nama_produk,
@@ -395,18 +400,24 @@ export default function CashierPage() {
         })
       )
 
-      // Update today stats
-      setTodayStats((prev) => ({
-        total_omzet: prev.total_omzet + totalAmount,
-        total_transactions: prev.total_transactions + 1,
-      }))
+      // Update today stats (hanya transaksi lunas / Selesai yang dihitung ke omzet hari ini)
+      if (paymentMethod !== 'Hutang') {
+        setTodayStats((prev) => ({
+          total_omzet: prev.total_omzet + totalAmount,
+          total_transactions: prev.total_transactions + 1,
+        }))
+      }
 
       // Prepare receipt
       setCompletedTransaction(payload)
       setIsReceiptModalOpen(true)
       handleClearCart()
 
-      toast.success(`Transaksi #${noStruk} berhasil diselesaikan!`)
+      if (paymentMethod === 'Hutang') {
+        toast.success(`Transaksi hutang #${noStruk} dicatat dengan status Belum Lunas!`)
+      } else {
+        toast.success(`Transaksi #${noStruk} berhasil diselesaikan!`)
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       toast.error(`Transaksi gagal: ${msg}`)
@@ -537,8 +548,6 @@ export default function CashierPage() {
         onDiscountTypeChange={setDiscountType}
         discountValue={discountValue}
         onDiscountValueChange={setDiscountValue}
-        taxEnabled={taxEnabled}
-        onTaxEnabledChange={setTaxEnabled}
         paymentMethod={paymentMethod}
         onPaymentMethodChange={setPaymentMethod}
         cashReceived={cashReceived}

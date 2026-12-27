@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Receipt,
   Info,
+  HandCoins,
 } from 'lucide-react'
 import { Transaksi } from '@/types/pos'
 import { formatRupiah } from '@/lib/utils'
@@ -17,6 +18,7 @@ interface TransactionTableProps {
   onOpenReceipt: (trx: Transaksi) => void
   onOpenCancel?: (trx: Transaksi) => void
   onOpenDelete?: (trx: Transaksi) => void
+  onOpenSettle?: (trx: Transaksi) => void
   isLoading?: boolean
 }
 
@@ -27,6 +29,7 @@ export function TransactionTable({
   onOpenReceipt,
   onOpenCancel,
   onOpenDelete,
+  onOpenSettle,
   isLoading = false,
 }: TransactionTableProps) {
   const [currentPage, setCurrentPage] = useState(1)
@@ -123,6 +126,9 @@ export function TransactionTable({
               const summary = getItemSummary(trx)
               const isCancelled =
                 trx.status_transaksi === 'Dibatalkan' || trx.status_transaksi === 'Batal'
+              const isUnpaid =
+                !isCancelled &&
+                (trx.status_transaksi === 'Belum Lunas' || trx.metode_pembayaran === 'Hutang')
               const isHovered = hoveredTrxId === trx.id_transaksi
 
               return (
@@ -145,7 +151,7 @@ export function TransactionTable({
                     <div className="font-semibold text-stone-900">
                       {trx.nama_pelanggan || 'Pelanggan Umum'}
                     </div>
-                    {trx.catatan && (
+                    {trx.catatan && trx.catatan !== trx.nama_pelanggan && (
                       <div className="text-[11px] text-stone-500 font-normal mt-0.5 truncate max-w-[180px]">
                         {trx.catatan}
                       </div>
@@ -207,6 +213,10 @@ export function TransactionTable({
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
                         Dibatalkan
                       </span>
+                    ) : isUnpaid ? (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                        Belum Lunas
+                      </span>
                     ) : (
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                         Selesai
@@ -217,6 +227,19 @@ export function TransactionTable({
                   {/* 8. Tombol Aksi */}
                   <td className="py-3.5 px-4 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5">
+                      {/* Tombol Lunasi (khusus Belum Lunas) */}
+                      {isUnpaid && onOpenSettle && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenSettle(trx)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 hover:text-emerald-800 hover:bg-emerald-100 rounded-lg transition-colors cursor-pointer"
+                          title="Lunasi Hutang"
+                        >
+                          <HandCoins className="w-3.5 h-3.5" />
+                          <span>Lunasi</span>
+                        </button>
+                      )}
+
                       {/* Tombol Struk */}
                       <button
                         type="button"

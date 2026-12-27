@@ -1,9 +1,22 @@
 'use client'
 
-import React from 'react'
-import { Printer, CheckCircle2, RotateCcw } from 'lucide-react'
+import React, { useSyncExternalStore } from 'react'
+import { Printer, CheckCircle2, RotateCcw, Clock } from 'lucide-react'
 import { ProsesTransaksiPayload } from '@/types/pos'
-import { formatRupiah, formatDateIndo } from '@/lib/utils'
+import { formatDateIndo } from '@/lib/utils'
+import { ReceiptPaper } from '@/components/pos/ReceiptPaper'
+
+const emptySubscribe = () => () => {}
+
+function formatReceiptNow(): string {
+  const now = new Date()
+  const currentDate = formatDateIndo(now)
+  const currentTime = now.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).replace(':', '.')
+  return `${currentDate}, ${currentTime}`
+}
 
 interface ReceiptModalProps {
   isOpen: boolean
@@ -12,133 +25,93 @@ interface ReceiptModalProps {
 }
 
 export function ReceiptModal({ isOpen, onClose, transaction }: ReceiptModalProps) {
+  const nowLabel = useSyncExternalStore(
+    emptySubscribe,
+    formatReceiptNow,
+    () => ''
+  )
+
   if (!isOpen || !transaction) return null
+
+  const isDebt = transaction.metode_pembayaran === 'Hutang'
 
   const handlePrint = () => {
     window.print()
   }
 
-  const currentDate = formatDateIndo(new Date())
-  const currentTime = new Date().toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  const tanggalLabel = transaction.tanggal
+    ? `${formatDateIndo(new Date(transaction.tanggal))}, ${new Date(
+        transaction.tanggal
+      )
+        .toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+        .replace(':', '.')}`
+    : nowLabel
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl border border-stone-200 overflow-hidden flex flex-col">
+      <div className="bg-white rounded-2xl w-full max-w-[420px] shadow-2xl border border-stone-200 overflow-hidden flex flex-col max-h-[92vh]">
         {/* Receipt Header Banner */}
-        <div className="bg-emerald-600 text-white p-4 text-center">
-          <CheckCircle2 className="w-10 h-10 mx-auto mb-1 text-emerald-100" />
-          <h3 className="font-bold text-base">Transaksi Berhasil!</h3>
-          <p className="text-xs text-emerald-100">
-            Penjualan tersimpan dan stok barang berkurang otomatis.
-          </p>
-        </div>
-
-        {/* Printable Struk Paper Area */}
         <div
-          id="printable-receipt"
-          className="p-6 bg-[#FCFBF9] text-stone-800 font-mono text-xs space-y-4 border-b border-stone-200/80"
+          className={`px-5 py-4 text-white flex items-center gap-3.5 shrink-0 print:hidden ${
+            isDebt ? 'bg-amber-600' : 'bg-emerald-600'
+          }`}
         >
-          {/* Shop Title */}
-          <div className="text-center space-y-0.5 border-b border-dashed border-stone-300 pb-3">
-            <h4 className="font-bold text-sm tracking-widest text-stone-900 font-sans uppercase">
-              SUPARMAN PERKAKAS
-            </h4>
-            <p className="text-[11px] text-stone-600 font-sans font-semibold">Toko Perkakas &amp; Alat Bangunan</p>
-            <p className="text-[10px] text-stone-500 leading-tight">
-              Jl. Stroberi Raya Indah BMI No.17 A i.2, Bojongmalaka<br />
-              Kec. Baleendah, Kab. Bandung, Jawa Barat 40375
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              isDebt ? 'bg-white/15 text-amber-50' : 'bg-white/15 text-emerald-50'
+            }`}
+          >
+            {isDebt ? (
+              <Clock className="w-5 h-5" />
+            ) : (
+              <CheckCircle2 className="w-5 h-5" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-bold text-sm sm:text-base leading-tight">
+              {isDebt ? 'Transaksi Hutang Tercatat' : 'Transaksi Berhasil!'}
+            </h3>
+            <p
+              className={`text-xs mt-0.5 leading-snug ${
+                isDebt ? 'text-amber-100' : 'text-emerald-100'
+              }`}
+            >
+              {isDebt
+                ? 'Stok berkurang otomatis · Status: Belum Lunas.'
+                : 'Penjualan tersimpan dan stok barang berkurang otomatis.'}
             </p>
           </div>
+        </div>
 
-          {/* Meta Info */}
-          <div className="space-y-1 text-[11px] text-stone-600 border-b border-dashed border-stone-300 pb-3">
-            <div className="flex justify-between">
-              <span>No. Struk:</span>
-              <span className="font-bold">{transaction.no_struk}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Waktu:</span>
-              <span>{currentDate} {currentTime}</span>
-            </div>
-            {transaction.catatan && (
-              <div className="flex justify-between">
-                <span>Pelanggan/Ket:</span>
-                <span>{transaction.catatan}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Item List */}
-          <div className="space-y-2 border-b border-dashed border-stone-300 pb-3">
-            {transaction.items.map((item, idx) => (
-              <div key={idx} className="space-y-0.5">
-                <div className="flex justify-between font-bold text-stone-800">
-                  <span className="truncate max-w-[190px]">{item.nama_produk}</span>
-                  <span>{formatRupiah(item.subtotal)}</span>
-                </div>
-                <div className="text-[10px] text-stone-500">
-                  {item.jumlah} x {formatRupiah(item.harga_satuan)}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Calculation */}
-          <div className="space-y-1.5 text-[11px] text-stone-600 border-b border-dashed border-stone-300 pb-3">
-            <div className="flex justify-between">
-              <span>Subtotal</span>
-              <span>{formatRupiah(transaction.subtotal)}</span>
-            </div>
-            {transaction.diskon > 0 && (
-              <div className="flex justify-between text-emerald-700">
-                <span>Diskon</span>
-                <span>- {formatRupiah(transaction.diskon)}</span>
-              </div>
-            )}
-            {transaction.ppn > 0 && (
-              <div className="flex justify-between">
-                <span>PPN (11%)</span>
-                <span>{formatRupiah(transaction.ppn)}</span>
-              </div>
-            )}
-            <div className="flex justify-between font-bold text-sm text-stone-900 pt-1">
-              <span>Total Akhir</span>
-              <span>{formatRupiah(transaction.total_harga)}</span>
-            </div>
-          </div>
-
-          {/* Payment Detail */}
-          <div className="space-y-1 text-[11px] text-stone-600">
-            <div className="flex justify-between">
-              <span>Metode:</span>
-              <span className="font-bold">{transaction.metode_pembayaran}</span>
-            </div>
-            {transaction.metode_pembayaran === 'Tunai' ? (
-              <>
-                <div className="flex justify-between">
-                  <span>Uang Diterima:</span>
-                  <span>{formatRupiah(transaction.uang_diterima)}</span>
-                </div>
-                <div className="flex justify-between font-bold text-stone-900">
-                  <span>Kembalian:</span>
-                  <span>{formatRupiah(transaction.uang_kembalian)}</span>
-                </div>
-              </>
-            ) : null}
-          </div>
-
-          {/* Footer note */}
-          <div className="text-center pt-2 text-[10px] text-stone-400 font-sans">
-            <p>Terima kasih atas belanja Anda!</p>
-            <p>Barang yang sudah dibeli tidak dapat ditukar</p>
-          </div>
+        {/* Scrollable Struk Preview Area */}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 bg-[#F4EFE8] print:p-0 print:bg-white">
+          <ReceiptPaper
+            data={{
+              no_struk: transaction.no_struk,
+              tanggalLabel,
+              catatan: transaction.catatan,
+              metode_pembayaran: transaction.metode_pembayaran,
+              status_transaksi: isDebt ? 'Belum Lunas' : 'Selesai',
+              subtotal: transaction.subtotal,
+              diskon: transaction.diskon,
+              total_harga: transaction.total_harga,
+              uang_diterima: transaction.uang_diterima,
+              uang_kembalian: transaction.uang_kembalian,
+              items: transaction.items.map((item) => ({
+                nama: item.nama_produk,
+                jumlah: item.jumlah,
+                harga_satuan: item.harga_satuan,
+                subtotal: item.subtotal,
+              })),
+            }}
+          />
         </div>
 
         {/* Modal Buttons */}
-        <div className="p-4 bg-white flex items-center gap-2">
+        <div className="p-4 bg-white border-t border-stone-200 flex items-center gap-2.5 shrink-0 print:hidden">
           <button
             type="button"
             onClick={handlePrint}

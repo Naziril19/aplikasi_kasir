@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import Image from 'next/image'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -54,7 +54,6 @@ export function AddProductModal({
   const [isSubmittingCat, setIsSubmittingCat] = useState(false)
 
   const defaultKode = useMemo(() => generateKodeBarang(existingProductCount), [existingProductCount])
-  const defaultBarcode = useMemo(() => generateEAN13(), [])
 
   const {
     register,
@@ -67,7 +66,7 @@ export function AddProductModal({
     resolver: zodResolver(productSchema),
     defaultValues: {
       id_produk: defaultKode,
-      barcode: defaultBarcode,
+      barcode: '',
       nama_produk: '',
       id_kategori: kategori[0]?.id_kategori || 'KAT-001',
       satuan: 'Pcs',
@@ -78,6 +77,13 @@ export function AddProductModal({
       status: 'Aktif',
     },
   })
+
+  // Generate kode barang & barcode acak hanya di client saat modal dibuka
+  useEffect(() => {
+    if (!isOpen) return
+    setValue('id_produk', defaultKode)
+    setValue('barcode', generateEAN13())
+  }, [isOpen, defaultKode, setValue])
 
   const watchedCostPrice = useWatch({ control, name: 'harga_modal' }) || 0
   const watchedSellingPrice = useWatch({ control, name: 'harga_jual' }) || 0
