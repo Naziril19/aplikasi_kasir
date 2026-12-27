@@ -1,8 +1,18 @@
 'use client'
 
-import React from 'react'
+import React, { useSyncExternalStore } from 'react'
 import { Plus, Menu } from 'lucide-react'
 import { formatDateIndo, cn } from '@/lib/utils'
+
+const emptySubscribe = () => () => {}
+
+function useTodayFormatted() {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => formatDateIndo(new Date()),
+    () => ''
+  )
+}
 
 interface HeaderProps {
   onOpenAddProduct?: () => void
@@ -21,7 +31,7 @@ export function Header({
   onToggleMobileSidebar,
   className,
 }: HeaderProps) {
-  const todayFormatted = formatDateIndo(new Date())
+  const todayFormatted = useTodayFormatted()
 
   return (
     <header
@@ -58,7 +68,7 @@ export function Header({
       <div className="flex items-center gap-3 sm:gap-5 shrink-0">
         <span
           suppressHydrationWarning
-          className="text-xs sm:text-sm font-normal text-stone-500 hidden md:inline-block"
+          className="text-xs sm:text-sm font-normal text-stone-500 hidden md:inline-block min-h-[1em]"
         >
           {todayFormatted}
         </span>

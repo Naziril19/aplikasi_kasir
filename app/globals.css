@@ -55,11 +55,13 @@ input, textarea, select {
     width: 100% !important;
     max-width: 80mm !important;
     margin: 0 auto;
-    padding: 12px !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
     border: none !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
+    overflow: visible !important;
   }
 
   @page {

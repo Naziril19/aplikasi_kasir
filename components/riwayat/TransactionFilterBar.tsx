@@ -3,7 +3,7 @@
 import React from 'react'
 import { Search, X, ChevronDown } from 'lucide-react'
 
-export type StatusFilterOption = 'all' | 'Selesai' | 'Dibatalkan'
+export type StatusFilterOption = 'all' | 'Selesai' | 'Belum Lunas' | 'Dibatalkan'
 
 interface TransactionFilterBarProps {
   searchQuery: string
@@ -21,7 +21,7 @@ const PAYMENT_METHODS = [
   { value: 'Tunai', label: 'Tunai' },
   { value: 'QRIS', label: 'QRIS' },
   { value: 'Transfer', label: 'Transfer' },
-  { value: 'Kartu', label: 'Kartu' },
+  { value: 'Hutang', label: 'Hutang' },
 ]
 
 export function TransactionFilterBar({
@@ -82,6 +82,7 @@ export function TransactionFilterBar({
             [
               { key: 'all', label: 'Semua' },
               { key: 'Selesai', label: 'Selesai' },
+              { key: 'Belum Lunas', label: 'Belum Lunas' },
               { key: 'Dibatalkan', label: 'Dibatalkan' },
             ] as const
           ).map((item) => {

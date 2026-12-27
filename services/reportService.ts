@@ -235,15 +235,15 @@ export async function getSalesReport(
       Tunai: { count: 0, total: 0 },
       QRIS: { count: 0, total: 0 },
       Transfer: { count: 0, total: 0 },
-      Kartu: { count: 0, total: 0 },
+      Hutang: { count: 0, total: 0 },
     }
 
     // Map untuk grafik tren harian
     const dailyMap = new Map<string, { pendapatan: number; struk: number }>()
 
     for (const trx of rawTransactions) {
-      // Pastikan transaksi benar-benar berstatus Selesai
-      if (trx.status_transaksi !== 'Selesai') continue
+      // Pastikan transaksi benar-benar berstatus Selesai dan bukan hutang belum lunas
+      if (trx.status_transaksi !== 'Selesai' || trx.metode_pembayaran === 'Hutang') continue
 
       const finalTotal = Number(trx.total_harga) || 0
       totalPendapatan += finalTotal
@@ -388,12 +388,12 @@ export async function getSalesReport(
         color: '#2563EB', // Biru
       },
       {
-        metode: 'Kartu',
-        count: paymentMap['Kartu'].count,
-        total_nominal: paymentMap['Kartu'].total,
+        metode: 'Hutang',
+        count: paymentMap['Hutang'].count,
+        total_nominal: paymentMap['Hutang'].total,
         persentase:
           transaksiBerhasil > 0
-            ? Math.round((paymentMap['Kartu'].count / transaksiBerhasil) * 100)
+            ? Math.round((paymentMap['Hutang'].count / transaksiBerhasil) * 100)
             : 0,
         color: '#D97706', // Amber
       },
@@ -531,7 +531,7 @@ function getEmptyReportData(
       { metode: 'Tunai', count: 0, total_nominal: 0, persentase: 0, color: '#603B26' },
       { metode: 'QRIS', count: 0, total_nominal: 0, persentase: 0, color: '#15803D' },
       { metode: 'Transfer', count: 0, total_nominal: 0, persentase: 0, color: '#2563EB' },
-      { metode: 'Kartu', count: 0, total_nominal: 0, persentase: 0, color: '#D97706' },
+      { metode: 'Hutang', count: 0, total_nominal: 0, persentase: 0, color: '#D97706' },
     ],
     transactions: [],
   }
@@ -553,7 +553,6 @@ export function exportSalesReportToCSV(
     'Metode Pembayaran',
     'Subtotal',
     'Diskon',
-    'PPN (11%)',
     'Total Pembayaran',
     'Status Transaksi',
   ]
@@ -566,7 +565,6 @@ export function exportSalesReportToCSV(
     `"${t.metode_pembayaran || 'Tunai'}"`,
     t.subtotal || 0,
     t.diskon || 0,
-    t.ppn || 0,
     t.total_harga || 0,
     `"${t.status_transaksi}"`,
   ])

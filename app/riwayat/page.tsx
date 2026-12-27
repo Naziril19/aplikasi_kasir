@@ -10,10 +10,12 @@ import {
 import { TransactionTable } from '@/components/riwayat/TransactionTable'
 import { TransactionReceiptModal } from '@/components/riwayat/TransactionReceiptModal'
 import { CancelTransactionDialog } from '@/components/riwayat/CancelTransactionDialog'
+import { SettleDebtDialog } from '@/components/riwayat/SettleDebtDialog'
 import { Transaksi, TodayStats } from '@/types/pos'
 import {
   getRiwayatTransaksi,
   hapusTransaksi,
+  lunasiHutang,
   getTodayStats,
 } from '@/services/transactionService'
 import { getProduk, calculateProductStats } from '@/services/productService'
@@ -35,6 +37,7 @@ export default function RiwayatTransaksiPage() {
   // Modals & Dialog State
   const [selectedReceiptTrx, setSelectedReceiptTrx] = useState<Transaksi | null>(null)
   const [deletingTrx, setDeletingTrx] = useState<Transaksi | null>(null)
+  const [settlingTrx, setSettlingTrx] = useState<Transaksi | null>(null)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
 
   // Sidebar Metadata State (Low stock & Today stats)
@@ -122,6 +125,41 @@ export default function RiwayatTransaksiPage() {
     }
   }
 
+  // Handle Settle Debt Transaction
+  const handleConfirmSettle = async (
+    id_transaksi: string,
+    metodePelunasan: 'Tunai' | 'QRIS' | 'Transfer',
+    uangDiterima: number,
+    uangKembalian: number,
+    catatanPelunasan?: string
+  ) => {
+    try {
+      const result = await lunasiHutang(
+        id_transaksi,
+        metodePelunasan,
+        uangDiterima,
+        uangKembalian,
+        catatanPelunasan
+      )
+      if (!result.success) {
+        toast.error(result.error || 'Gagal melunasi hutang')
+        return
+      }
+
+      toast.success(
+        `Hutang ${settlingTrx?.no_struk || id_transaksi} berhasil dilunasi via ${metodePelunasan}. Status berubah menjadi Selesai!`,
+        { duration: 3000 }
+      )
+
+      await loadTransactions()
+      const stats = await getTodayStats()
+      setTodayStats(stats)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      toast.error(`Terjadi kesalahan: ${msg}`)
+    }
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#FAF7F2]">
       {/* 1. Left Sidebar (Responsive Desktop & Mobile Drawer) */}
@@ -161,6 +199,7 @@ export default function RiwayatTransaksiPage() {
           <TransactionTable
             transactions={transactions}
             onOpenReceipt={(trx) => setSelectedReceiptTrx(trx)}
+            onOpenSettle={(trx) => setSettlingTrx(trx)}
             onOpenDelete={(trx) => setDeletingTrx(trx)}
             isLoading={isLoading && !isPending && transactions.length === 0}
           />
@@ -180,6 +219,15 @@ export default function RiwayatTransaksiPage() {
         onClose={() => setDeletingTrx(null)}
         transaction={deletingTrx}
         onConfirmDelete={handleConfirmDelete}
+      />
+
+      {/* 5. Dialog Pelunasan Hutang */}
+      <SettleDebtDialog
+        key={settlingTrx?.id_transaksi ?? 'none'}
+        isOpen={settlingTrx !== null}
+        onClose={() => setSettlingTrx(null)}
+        transaction={settlingTrx}
+        onConfirmSettle={handleConfirmSettle}
       />
     </div>
   )

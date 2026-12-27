@@ -59,8 +59,8 @@ export interface CartItem {
   subtotal: number
 }
 
-export type MetodePembayaran = 'Tunai' | 'QRIS' | 'Transfer' | 'Kartu'
-export type StatusTransaksi = 'Selesai' | 'Dibatalkan' | 'Batal'
+export type MetodePembayaran = 'Tunai' | 'QRIS' | 'Transfer' | 'Hutang'
+export type StatusTransaksi = 'Selesai' | 'Belum Lunas' | 'Dibatalkan' | 'Batal'
 export type TipeLayanan = 'Langsung' | 'Makan di Tempat' | 'Bawa Pulang' | string
 
 export interface Transaksi {
@@ -104,7 +104,7 @@ export interface DetailTransaksi {
 export interface TransaksiFilterState {
   searchQuery: string
   paymentMethod: string
-  statusFilter: 'all' | 'Selesai' | 'Dibatalkan'
+  statusFilter: 'all' | 'Selesai' | 'Belum Lunas' | 'Dibatalkan'
   page: number
   pageSize: number
 }
@@ -161,6 +161,7 @@ export interface ProsesTransaksiPayload {
   ppn: number
   total_harga: number
   metode_pembayaran: MetodePembayaran
+  status_transaksi?: StatusTransaksi
   uang_diterima: number
   uang_kembalian: number
   catatan?: string

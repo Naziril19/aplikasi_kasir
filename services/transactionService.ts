@@ -7,7 +7,13 @@ import {
   Transaksi,
   TransaksiFilterState,
   DetailTransaksi,
+  StatusTransaksi,
 } from '@/types/pos'
+
+function resolveInitialStatus(payload: ProsesTransaksiPayload): StatusTransaksi {
+  if (payload.status_transaksi) return payload.status_transaksi
+  return payload.metode_pembayaran === 'Hutang' ? 'Belum Lunas' : 'Selesai'
+}
 
 export async function prosesTransaksi(
   payload: ProsesTransaksiPayload
@@ -22,19 +28,48 @@ export async function prosesTransaksi(
     payload.catatan = sanitizeText(payload.catatan, 250)
   }
 
+  const initialStatus = resolveInitialStatus(payload)
+  const payloadWithStatus: ProsesTransaksiPayload = {
+    ...payload,
+    status_transaksi: initialStatus,
+  }
+
   try {
     // 1. Panggil stored procedure PostgreSQL RPC proses_transaksi_kasir
     const { data, error } = await supabase.rpc('proses_transaksi_kasir', {
-      payload,
+      payload: payloadWithStatus,
     })
 
     if (error) {
+      // Jika constraint database belum mendukung 'Belum Lunas', sampaikan pesan yang jelas
+      if (error.code === '23514' && initialStatus === 'Belum Lunas') {
+        throw new Error(
+          'Database belum mendukung status "Belum Lunas". Jalankan file migration_hutang.sql di Supabase SQL Editor terlebih dahulu.'
+        )
+      }
       // Jika RPC belum ada di database, signature tidak cocok, atau error function, gunakan fallback transaksi manual Supabase
       console.warn('RPC proses_transaksi_kasir tidak tersedia / gagal, menggunakan manualProsesTransaksi:', error)
-      return await manualProsesTransaksi(payload)
+      return await manualProsesTransaksi(payloadWithStatus)
     }
 
     if (data && data.id_transaksi) {
+      // Safeguard jika RPC di database masih versi lama yang memaksa status 'Selesai'
+      if (initialStatus === 'Belum Lunas' && data.status_transaksi !== 'Belum Lunas') {
+        const { error: statusErr } = await supabase
+          .from('transaksi')
+          .update({ status_transaksi: 'Belum Lunas' })
+          .eq('id_transaksi', data.id_transaksi)
+
+        if (statusErr) {
+          console.warn('Gagal memperbarui status transaksi hutang ke Belum Lunas:', statusErr)
+          if (statusErr.code === '23514') {
+            throw new Error(
+              'Database belum mendukung status "Belum Lunas". Jalankan file migration_hutang.sql di Supabase SQL Editor terlebih dahulu.'
+            )
+          }
+        }
+      }
+
       return {
         success: true,
         id_transaksi: data.id_transaksi,
@@ -42,10 +77,13 @@ export async function prosesTransaksi(
       }
     }
 
-    return await manualProsesTransaksi(payload)
+    return await manualProsesTransaksi(payloadWithStatus)
   } catch (err: unknown) {
+    if (err instanceof Error && err.message.includes('migration_hutang.sql')) {
+      throw err
+    }
     console.warn('Exception in prosesTransaksi RPC, beralih ke manualProsesTransaksi:', err)
-    return await manualProsesTransaksi(payload)
+    return await manualProsesTransaksi(payloadWithStatus)
   }
 }
 
@@ -65,6 +103,8 @@ async function manualProsesTransaksi(
     payload.catatan = sanitizeText(payload.catatan, 250)
   }
 
+  const initialStatus = resolveInitialStatus(payload)
+
   // 1. Insert tabel transaksi
   const { error: trxError } = await supabase.from('transaksi').insert([
     {
@@ -77,7 +117,7 @@ async function manualProsesTransaksi(
       ppn: payload.ppn,
       total_harga: payload.total_harga,
       metode_pembayaran: payload.metode_pembayaran,
-      status_transaksi: 'Selesai',
+      status_transaksi: initialStatus,
       uang_diterima: payload.uang_diterima,
       uang_kembalian: payload.uang_kembalian,
       catatan: payload.catatan || null,
@@ -85,6 +125,12 @@ async function manualProsesTransaksi(
   ])
 
   if (trxError) {
+    // Jika constraint database belum mendukung 'Belum Lunas'
+    if (trxError.code === '23514' && initialStatus === 'Belum Lunas') {
+      throw new Error(
+        'Database belum mendukung status "Belum Lunas". Jalankan file migration_hutang.sql di Supabase SQL Editor terlebih dahulu.'
+      )
+    }
     // Jika tabel belum dibuat di Supabase
     if (trxError.code === 'PGRST205') {
       return {
@@ -201,13 +247,6 @@ export async function getRiwayatTransaksi(
       )
       .order('tanggal', { ascending: false })
 
-    // Filter status transaksi di level database jika ada
-    if (filters?.statusFilter === 'Selesai') {
-      query = query.eq('status_transaksi', 'Selesai')
-    } else if (filters?.statusFilter === 'Dibatalkan') {
-      query = query.in('status_transaksi', ['Dibatalkan', 'Batal'])
-    }
-
     // Filter metode pembayaran di level database
     if (filters?.paymentMethod && filters.paymentMethod !== 'all') {
       query = query.eq('metode_pembayaran', filters.paymentMethod)
@@ -287,9 +326,16 @@ export async function getRiwayatTransaksi(
       // Normalisasi tipe layanan
       const tipeLayanan = row.tipe_layanan || 'Langsung'
 
-      // Normalisasi status transaksi ('Batal' -> 'Dibatalkan')
-      const statusNormal =
-        row.status_transaksi === 'Batal' ? 'Dibatalkan' : (row.status_transaksi as Transaksi['status_transaksi'])
+      // Normalisasi status transaksi:
+      // - 'Batal' -> 'Dibatalkan'
+      // - Semua transaksi 'Hutang' yang belum dibatalkan otomatis berstatus 'Belum Lunas'
+      const isCancelledRow =
+        row.status_transaksi === 'Batal' || row.status_transaksi === 'Dibatalkan'
+      const statusNormal: Transaksi['status_transaksi'] = isCancelledRow
+        ? 'Dibatalkan'
+        : row.metode_pembayaran === 'Hutang'
+        ? 'Belum Lunas'
+        : (row.status_transaksi as Transaksi['status_transaksi'])
 
       // Normalisasi detail transaksi
       const items: DetailTransaksi[] = (row.detail_transaksi || []).map((d) => {
@@ -357,8 +403,19 @@ export async function getRiwayatTransaksi(
       }
     })
 
-    // Filter tambahan di level client (search multi-field: no_struk, nama_pelanggan, nama_produk, id_produk)
+    // Filter status transaksi setelah normalisasi (agar hutang lama berstatus 'Selesai' ikut masuk 'Belum Lunas')
     let filtered = formattedList
+    if (filters?.statusFilter === 'Selesai') {
+      filtered = filtered.filter((trx) => trx.status_transaksi === 'Selesai')
+    } else if (filters?.statusFilter === 'Belum Lunas') {
+      filtered = filtered.filter((trx) => trx.status_transaksi === 'Belum Lunas')
+    } else if (filters?.statusFilter === 'Dibatalkan') {
+      filtered = filtered.filter(
+        (trx) => trx.status_transaksi === 'Dibatalkan' || trx.status_transaksi === 'Batal'
+      )
+    }
+
+    // Filter tambahan di level client (search multi-field: no_struk, nama_pelanggan, nama_produk, id_produk)
     if (filters?.searchQuery) {
       const q = filters.searchQuery.toLowerCase().trim()
       filtered = filtered.filter((trx) => {
@@ -414,8 +471,8 @@ export async function hapusTransaksi(
       return { success: false, error: 'Transaksi tidak ditemukan.' }
     }
 
-    // 2. Jika transaksi berstatus Selesai, pulihkan stok barang
-    if (trx.status_transaksi === 'Selesai') {
+    // 2. Jika transaksi berstatus Selesai atau Belum Lunas, pulihkan stok barang
+    if (trx.status_transaksi === 'Selesai' || trx.status_transaksi === 'Belum Lunas') {
       const { data: details } = await supabase
         .from('detail_transaksi')
         .select('id_produk, jumlah')
@@ -494,6 +551,96 @@ export async function batalkanTransaksi(
   return hapusTransaksi(id_transaksi, alasan)
 }
 
+/**
+ * Lunasi transaksi hutang: ubah status menjadi Selesai dan catat metode pelunasan
+ */
+export async function lunasiHutang(
+  id_transaksi: string,
+  metodePelunasan: 'Tunai' | 'QRIS' | 'Transfer',
+  uangDiterima: number,
+  uangKembalian: number,
+  catatanPelunasan?: string
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = createClient()
+
+  const cleanCatatan = catatanPelunasan ? sanitizeText(catatanPelunasan, 150) : ''
+  if (catatanPelunasan && !validateInputSecurity(catatanPelunasan).isSafe) {
+    return {
+      success: false,
+      error: 'Catatan pelunasan mengandung karakter atau pola yang tidak diizinkan!',
+    }
+  }
+
+  try {
+    const { data: trx, error: fetchErr } = await supabase
+      .from('transaksi')
+      .select('id_transaksi, status_transaksi, metode_pembayaran, total_harga, catatan')
+      .eq('id_transaksi', id_transaksi)
+      .single()
+
+    if (fetchErr || !trx) {
+      return { success: false, error: 'Transaksi hutang tidak ditemukan.' }
+    }
+
+    const isUnpaidDebt =
+      trx.status_transaksi === 'Belum Lunas' ||
+      (trx.metode_pembayaran === 'Hutang' &&
+        trx.status_transaksi !== 'Dibatalkan' &&
+        trx.status_transaksi !== 'Batal')
+
+    if (!isUnpaidDebt) {
+      return {
+        success: false,
+        error: `Transaksi ini sudah berstatus "${trx.status_transaksi}".`,
+      }
+    }
+
+    const totalHarga = Number(trx.total_harga) || 0
+    if (metodePelunasan === 'Tunai' && uangDiterima < totalHarga) {
+      return {
+        success: false,
+        error: 'Nominal uang tunai yang diterima kurang dari total hutang.',
+      }
+    }
+
+    const settledAt = new Date().toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    })
+    const settlementTag = cleanCatatan
+      ? `Lunas (${metodePelunasan}, ${settledAt}: ${cleanCatatan})`
+      : `Lunas (${metodePelunasan}, ${settledAt})`
+    const updatedCatatan = sanitizeText(
+      [trx.catatan, settlementTag].filter(Boolean).join(' | '),
+      250
+    )
+
+    const { error: updateErr } = await supabase
+      .from('transaksi')
+      .update({
+        status_transaksi: 'Selesai',
+        metode_pembayaran: metodePelunasan,
+        uang_diterima: metodePelunasan === 'Tunai' ? uangDiterima : totalHarga,
+        uang_kembalian: metodePelunasan === 'Tunai' ? Math.max(0, uangKembalian) : 0,
+        catatan: updatedCatatan,
+      })
+      .eq('id_transaksi', id_transaksi)
+
+    if (updateErr) {
+      return {
+        success: false,
+        error: `Gagal melunasi hutang: ${updateErr.message}`,
+      }
+    }
+
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return { success: false, error: msg }
+  }
+}
+
 export async function getTodayStats(): Promise<TodayStats> {
   try {
     const supabase = createClient()
@@ -502,8 +649,9 @@ export async function getTodayStats(): Promise<TodayStats> {
 
     const { data, error } = await supabase
       .from('transaksi')
-      .select('total_harga')
+      .select('total_harga, metode_pembayaran')
       .eq('status_transaksi', 'Selesai')
+      .neq('metode_pembayaran', 'Hutang')
       .gte('tanggal', today.toISOString())
 
     if (error || !data) {
