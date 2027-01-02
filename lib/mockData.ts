@@ -196,7 +196,7 @@ export const INITIAL_PRODUK: Produk[] = [
     "stok": 3,
     "stok_minimum": 1,
     "total_nilai_aset": 105000,
-    "foto_produk": "BRG-0001.jpg",
+    "foto_produk": "BRG-0010.jpg",
     "status": "Aktif",
     "status_stok": "Tersedia"
   },
@@ -214,7 +214,7 @@ export const INITIAL_PRODUK: Produk[] = [
     "stok": 3,
     "stok_minimum": 1,
     "total_nilai_aset": 120000,
-    "foto_produk": "BRG-0002.jpg",
+    "foto_produk": "BRG-0011.jpg",
     "status": "Aktif",
     "status_stok": "Tersedia"
   },
@@ -232,7 +232,7 @@ export const INITIAL_PRODUK: Produk[] = [
     "stok": 3,
     "stok_minimum": 1,
     "total_nilai_aset": 129000,
-    "foto_produk": "BRG-0003.jpg",
+    "foto_produk": "BRG-0012.jpg",
     "status": "Aktif",
     "status_stok": "Tersedia"
   },
@@ -250,7 +250,7 @@ export const INITIAL_PRODUK: Produk[] = [
     "stok": 3,
     "stok_minimum": 1,
     "total_nilai_aset": 159000,
-    "foto_produk": "BRG-0004.jpg",
+    "foto_produk": "BRG-0013.jpg",
     "status": "Aktif",
     "status_stok": "Tersedia"
   },
@@ -268,7 +268,7 @@ export const INITIAL_PRODUK: Produk[] = [
     "stok": 3,
     "stok_minimum": 1,
     "total_nilai_aset": 153000,
-    "foto_produk": "BRG-0005.jpg",
+    "foto_produk": "BRG-0014.jpg",
     "status": "Aktif",
     "status_stok": "Tersedia"
   },
@@ -286,7 +286,7 @@ export const INITIAL_PRODUK: Produk[] = [
     "stok": 3,
     "stok_minimum": 1,
     "total_nilai_aset": 45000,
-    "foto_produk": "BRG-0006.jpg",
+    "foto_produk": "BRG-0015.jpg",
     "status": "Aktif",
     "status_stok": "Tersedia"
   },
@@ -304,7 +304,7 @@ export const INITIAL_PRODUK: Produk[] = [
     "stok": 3,
     "stok_minimum": 1,
     "total_nilai_aset": 57000,
-    "foto_produk": "BRG-0007.jpg",
+    "foto_produk": "BRG-0016.jpg",
     "status": "Aktif",
     "status_stok": "Tersedia"
   },
@@ -322,7 +322,7 @@ export const INITIAL_PRODUK: Produk[] = [
     "stok": 3,
     "stok_minimum": 1,
     "total_nilai_aset": 72000,
-    "foto_produk": "BRG-0008.jpg",
+    "foto_produk": "BRG-0017.jpg",
     "status": "Aktif",
     "status_stok": "Tersedia"
   },
@@ -340,7 +340,7 @@ export const INITIAL_PRODUK: Produk[] = [
     "stok": 3,
     "stok_minimum": 1,
     "total_nilai_aset": 102000,
-    "foto_produk": "BRG-0009.jpg",
+    "foto_produk": "BRG-0018.jpg",
     "status": "Aktif",
     "status_stok": "Tersedia"
   },

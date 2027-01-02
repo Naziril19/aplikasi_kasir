@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  Wrench,
   Mail,
   Phone,
   ArrowRight,
@@ -15,6 +14,7 @@ import {
   KeyRound,
   HelpCircle,
 } from 'lucide-react'
+import { StoreLogo } from '@/components/pos/StoreLogo'
 import {
   normalizeIndonesianPhone,
   formatPhoneDisplay,
@@ -234,9 +234,7 @@ export default function LoginPage() {
       <div className="w-full max-w-[440px] flex flex-col items-center">
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-[#2A1810] flex items-center justify-center text-amber-100 shadow-md border border-[#3D2314] mb-3">
-            <Wrench className="w-7 h-7 text-amber-300" />
-          </div>
+          <StoreLogo className="w-16 h-16 drop-shadow-md mb-3" />
           <h1 className="text-2xl sm:text-[26px] font-extrabold text-stone-900 tracking-tight leading-none">
             Suparman Perkakas
           </h1>

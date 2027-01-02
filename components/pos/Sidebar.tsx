@@ -3,7 +3,6 @@
 import React from 'react'
 import Link from 'next/link'
 import {
-  Wrench,
   ShoppingBag,
   Package,
   Clock,
@@ -12,6 +11,7 @@ import {
   LogOut,
   User as UserIcon,
 } from 'lucide-react'
+import { StoreLogo } from '@/components/pos/StoreLogo'
 import { formatRupiah, cn } from '@/lib/utils'
 import { TodayStats } from '@/types/pos'
 import { useAuth } from '@/context/AuthContext'
@@ -39,14 +39,12 @@ export function Sidebar({
         {/* Brand / Logo */}
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#43271A] flex items-center justify-center text-amber-100 shadow-inner border border-amber-900/30">
-              <Wrench className="w-5 h-5 text-amber-300" />
-            </div>
+            <StoreLogo className="w-11 h-11 drop-shadow-sm" />
             <div>
               <h1 className="font-bold text-white text-lg tracking-tight leading-tight">
                 Suparman Perkakas
               </h1>
-              <p className="text-[11px] text-stone-400 font-medium">Toko Perkakas &amp; Bangunan</p>
+              <p className="text-[11px] text-amber-200/70 font-medium">Toko Perkakas &amp; Bangunan</p>
             </div>
           </div>
 

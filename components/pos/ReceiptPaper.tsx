@@ -1,7 +1,8 @@
 'use client'
 
 import React from 'react'
-import { AlertTriangle, Store } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
+import { StoreLogo } from '@/components/pos/StoreLogo'
 import { formatRupiah } from '@/lib/utils'
 
 export interface ReceiptPaperItem {
@@ -92,8 +93,9 @@ export function ReceiptPaper({ data }: ReceiptPaperProps) {
 
         {/* A. Header Toko */}
         <div className="text-center space-y-1.5 pb-3.5 border-b border-dashed border-stone-300">
-          <div className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#FAF7F2] border border-[#E8E1D9] text-[#3D2314] mx-auto mb-0.5 print:hidden">
-            <Store className="w-4 h-4" />
+          <div className="flex justify-center mb-1">
+            <StoreLogo className="w-11 h-11 drop-shadow-xs print:hidden" />
+            <StoreLogo mono className="hidden print:block w-10 h-10" />
           </div>
           <div>
             <h4 className="font-extrabold text-[15px] tracking-[0.12em] text-stone-950 uppercase leading-tight">
